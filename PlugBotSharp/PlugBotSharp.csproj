@@ -20,6 +20,7 @@
     <ProjectReference Include="..\Lib\PlugBotSharp.QQLib\PlugBotSharp.QQLib.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Lib\PlugBotSharp.OneBotLib\PlugBotSharp.OneBotLib.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Plugin\DemoPlugin\DemoPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\Plugin\McPingPlugin\McPingPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.QQProxy\PlugBotSharp.QQProxy.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.OneBotProxy\PlugBotSharp.OneBotProxy.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.GsCoreProxy\PlugBotSharp.GsCoreProxy.csproj" ReferenceOutputAssembly="false" Private="false" />
@@ -45,6 +46,9 @@
     </DeployComponent>
     <DeployComponent Include="Components\demo">
       <Zip>..\Plugin\DemoPlugin\bin\$(Configuration)\$(TargetFramework)\DemoPlugin.zip</Zip>
+    </DeployComponent>
+    <DeployComponent Include="Components\mcping">
+      <Zip>..\Plugin\McPingPlugin\bin\$(Configuration)\$(TargetFramework)\McPingPlugin.zip</Zip>
     </DeployComponent>
     <DeployComponent Include="Components\qqproxy">
       <Zip>..\Proxy\PlugBotSharp.QQProxy\bin\$(Configuration)\$(TargetFramework)\PlugBotSharp.QQProxy.zip</Zip>

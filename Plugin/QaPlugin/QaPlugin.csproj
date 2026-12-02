@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <AssemblyName>QaPlugin</AssemblyName>
+    <RootNamespace>QaPlugin</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\PlugBotSharp.Api\PlugBotSharp.Api.csproj" />
+    <ProjectReference Include="..\..\Lib\PlugBotSharp.QQLib\PlugBotSharp.QQLib.csproj" />
+    <ProjectReference Include="..\..\build\MetaGen\MetaGen.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PlugBotSharp.Tests" />
+  </ItemGroup>
+
+  <Import Project="..\..\build\ComponentPackage.targets" />
+
+</Project>

@@ -13,7 +13,7 @@ defineProps({
 </script>
 
 <template>
-  <section class="section panel-host">
+  <section class="panel-host">
     <header class="panel-host-head">
       <h3>{{ view.title || '自定义面板' }}</h3>
       <p v-if="view.description" class="meta">{{ view.description }}</p>

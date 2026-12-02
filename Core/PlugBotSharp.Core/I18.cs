@@ -87,6 +87,12 @@ internal enum BotLangKey
     ComponentInstallFail,
     ComponentInstallNoManifest,
     ComponentInstallInUse,
+    ComponentInstallExists,
+    ComponentInstallRunning,
+    ComponentInstallHasDependents,
+    ComponentInstallUnloadFail,
+    ComponentInstallDepMissing,
+    ComponentInstallDepVersion,
     ComponentDeleteSuccess,
     ComponentDeleteFail,
     ComponentIdInvalid,
@@ -345,6 +351,18 @@ internal static class BotLang
                 return "压缩包里没有找到 Meta.json";
             case BotLangKey.ComponentInstallInUse:
                 return "组件 {0} 已加载，请先卸载";
+            case BotLangKey.ComponentInstallExists:
+                return "组件 {0} 已经安装，是否覆盖安装？";
+            case BotLangKey.ComponentInstallRunning:
+                return "组件 {0} 正在运行，是否卸载后覆盖安装？";
+            case BotLangKey.ComponentInstallHasDependents:
+                return "组件 {0} 还有组件依赖它，请先卸载依赖组件";
+            case BotLangKey.ComponentInstallUnloadFail:
+                return "组件 {0} 卸载失败，无法覆盖安装";
+            case BotLangKey.ComponentInstallDepMissing:
+                return "无法安装组件 {0}：缺少前置组件 {1}，请先安装";
+            case BotLangKey.ComponentInstallDepVersion:
+                return "无法安装组件 {0}：需要 {1} {2}，当前 {3}";
             case BotLangKey.ComponentDeleteSuccess:
                 return "组件 {0} 已删除";
             case BotLangKey.ComponentDeleteFail:
@@ -478,6 +496,8 @@ internal static class BotLang
                 return "启动时间";
             case BotLangKey.ConsolePanel:
                 return "管理面板";
+            case BotLangKey.ConsoleApi:
+                return "组件接口";
             case BotLangKey.ConsoleAccounts:
                 return "账户";
             case BotLangKey.ConsoleComponents:
@@ -670,6 +690,18 @@ internal static class BotLang
                 return "No Meta.json found in the package";
             case BotLangKey.ComponentInstallInUse:
                 return "Component {0} is loaded, unload it first";
+            case BotLangKey.ComponentInstallExists:
+                return "Component {0} is already installed. Overwrite it?";
+            case BotLangKey.ComponentInstallRunning:
+                return "Component {0} is running. Unload and overwrite it?";
+            case BotLangKey.ComponentInstallHasDependents:
+                return "Component {0} is required by other components, unload them first";
+            case BotLangKey.ComponentInstallUnloadFail:
+                return "Component {0} unload failed, cannot overwrite";
+            case BotLangKey.ComponentInstallDepMissing:
+                return "Cannot install {0}: missing component {1}, install it first";
+            case BotLangKey.ComponentInstallDepVersion:
+                return "Cannot install {0}: requires {1} {2}, current {3}";
             case BotLangKey.ComponentDeleteSuccess:
                 return "Component {0} deleted";
             case BotLangKey.ComponentDeleteFail:

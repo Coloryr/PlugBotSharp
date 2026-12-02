@@ -80,6 +80,11 @@ internal class AdminInstallObj
     /// 组件目录或者 zip 路径
     /// </summary>
     public string Path { get; set; }
+
+    /// <summary>
+    /// 组件已安装时是否覆盖
+    /// </summary>
+    public bool Overwrite { get; set; }
 }
 
 /// <summary>

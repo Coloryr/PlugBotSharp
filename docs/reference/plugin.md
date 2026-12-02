@@ -4,7 +4,7 @@
 
 插件处理消息：收到消息、判断要不要回、回什么。插件看不到平台协议，用的是统一消息模型，所以同一个插件在 QQ、OneBot、gsuid_core 上都能跑。
 
-例子：[DemoPlugin](../../Plugin/DemoPlugin)，里面每个命令对应一种消息体。
+例子：[DemoPlugin](../../Plugin/DemoPlugin)，里面每个命令对应一种消息体；[McPingPlugin](../../Plugin/McPingPlugin) 带网络查询和图片渲染，[QaPlugin](../../Plugin/QaPlugin) 是问答插件，带 QQ 按键矩阵。
 
 ## 接口和生命周期
 

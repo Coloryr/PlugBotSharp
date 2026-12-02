@@ -42,6 +42,34 @@ function onDrop(event) {
   }
 }
 
+/**
+ * 发一次安装请求
+ * @param {boolean} overwrite 已存在时是否覆盖
+ */
+async function install(overwrite) {
+  const res = file.value
+    ? await api.upload(
+        'admin/components/install',
+        file.value,
+        overwrite ? { overwrite: 'true' } : {}
+      )
+    : await api.post('admin/components/install', {
+        path: localPath.value.trim(),
+        overwrite
+      })
+
+  notify(res.message || '安装完成', 'ok')
+
+  if (res.data && res.data.loaded === false) {
+    notify('安装完成，但加载失败，请查看日志', 'warn')
+  }
+
+  file.value = null
+  localPath.value = ''
+  emit('installed')
+  emit('close')
+}
+
 async function submit() {
   error.value = ''
 
@@ -53,20 +81,22 @@ async function submit() {
   busy.value = true
 
   try {
-    const res = file.value
-      ? await api.upload('admin/components/install', file.value)
-      : await api.post('admin/components/install', { path: localPath.value.trim() })
+    try {
+      await install(false)
+    } catch (e) {
+      // 409：同 id 组件已存在，问一下要不要覆盖
+      if (e.status !== 409) {
+        error.value = e.message
+        return
+      }
 
-    notify(res.message || '安装完成', 'ok')
+      if (!confirm(e.message || '组件已经安装，是否覆盖安装？')) {
+        error.value = e.message
+        return
+      }
 
-    if (res.data && res.data.loaded === false) {
-      notify('安装完成，但加载失败，请查看日志', 'warn')
+      await install(true)
     }
-
-    file.value = null
-    localPath.value = ''
-    emit('installed')
-    emit('close')
   } catch (e) {
     error.value = e.message
   } finally {

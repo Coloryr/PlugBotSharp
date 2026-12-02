@@ -1,6 +1,7 @@
-﻿using System.IO.Compression;
+using System.IO.Compression;
 using PlugBotSharp.Api.Configs;
 using PlugBotSharp.Core.Configs;
+using PlugBotSharp.Core.Nuget;
 
 namespace PlugBotSharp.Core.Components;
 
@@ -15,16 +16,27 @@ internal static class ComponentInstaller
     private const string ManifestName = "Meta.json";
 
     /// <summary>
+    /// 从 zip 流安装组件，已存在时直接失败
+    /// </summary>
+    public static bool TryInstallZip(Stream stream, out MetaObj? meta, out string error)
+    {
+        return TryInstallZip(stream, false, out meta, out error, out _);
+    }
+
+    /// <summary>
     /// 从 zip 流安装组件，安装完成后不会自动加载
     /// </summary>
     /// <param name="stream">zip 内容</param>
+    /// <param name="overwrite">组件已存在时是否覆盖</param>
     /// <param name="meta">安装后的组件元数据</param>
     /// <param name="error">失败原因</param>
+    /// <param name="exists">组件已存在且没有覆盖</param>
     /// <returns>是否安装成功</returns>
-    public static bool TryInstallZip(Stream stream, out MetaObj? meta, out string error)
+    public static bool TryInstallZip(Stream stream, bool overwrite, out MetaObj? meta, out string error, out bool exists)
     {
         meta = null;
         error = "";
+        exists = false;
 
         var zipFile = Path.Combine(Path.GetTempPath(), "pbs-" + Guid.NewGuid().ToString("N") + ".zip");
 
@@ -59,7 +71,7 @@ internal static class ComponentInstaller
                 return false;
             }
 
-            return Install(meta, staging =>
+            return Install(meta, overwrite, staging =>
             {
                 var prefix = GetPrefix(entry.FullName);
 
@@ -84,7 +96,7 @@ internal static class ComponentInstaller
 
                     ExtractEntry(item, staging, relative);
                 }
-            }, out error);
+            }, out error, out exists);
         }
         catch (Exception e)
         {
@@ -99,16 +111,27 @@ internal static class ComponentInstaller
     }
 
     /// <summary>
+    /// 从本地目录安装组件，已存在时直接失败
+    /// </summary>
+    public static bool TryInstallFolder(string source, out MetaObj? meta, out string error)
+    {
+        return TryInstallFolder(source, false, out meta, out error, out _);
+    }
+
+    /// <summary>
     /// 从本地目录安装组件，目录内需要有 Meta.json
     /// </summary>
     /// <param name="source">源目录</param>
+    /// <param name="overwrite">组件已存在时是否覆盖</param>
     /// <param name="meta">安装后的组件元数据</param>
     /// <param name="error">失败原因</param>
+    /// <param name="exists">组件已存在且没有覆盖</param>
     /// <returns>是否安装成功</returns>
-    public static bool TryInstallFolder(string source, out MetaObj? meta, out string error)
+    public static bool TryInstallFolder(string source, bool overwrite, out MetaObj? meta, out string error, out bool exists)
     {
         meta = null;
         error = "";
+        exists = false;
 
         if (!Directory.Exists(source))
         {
@@ -138,7 +161,7 @@ internal static class ComponentInstaller
             return false;
         }
 
-        return Install(meta, staging => CopyFolder(source, staging), out error);
+        return Install(meta, overwrite, staging => CopyFolder(source, staging), out error, out exists);
     }
 
     /// <summary>
@@ -192,19 +215,57 @@ internal static class ComponentInstaller
     /// 把组件内容放到 Components/{id}，先写到临时目录再整体替换
     /// </summary>
     /// <param name="meta">组件元数据</param>
+    /// <param name="overwrite">已存在时是否覆盖</param>
     /// <param name="write">把内容写进临时目录</param>
     /// <param name="error">失败原因</param>
-    private static bool Install(MetaObj meta, Action<string> write, out string error)
+    /// <param name="exists">是否因为已存在而没安装</param>
+    private static bool Install(MetaObj meta, bool overwrite, Action<string> write, out string error, out bool exists)
     {
         error = "";
+        exists = false;
 
         var id = meta.Id;
         var target = Path.Combine(BotManager.ComponentsPath, id);
         var staging = Path.Combine(BotManager.ComponentsPath, ".staging-" + Guid.NewGuid().ToString("N"));
 
+        // 缺前置组件时直接拒绝，不要先卸载再失败
+        if (!CheckDependencies(meta, out error))
+        {
+            return false;
+        }
+
         if (ComponentManager.IsLoaded(id))
         {
-            error = BotLang.GetLang(BotLangKey.ComponentInstallInUse, id);
+            // 没确认覆盖时交给面板询问，确认后这里会自动卸载
+            if (!overwrite)
+            {
+                exists = true;
+                error = BotLang.GetLang(BotLangKey.ComponentInstallRunning, id);
+
+                return false;
+            }
+
+            if (ComponentManager.HasDependents(id))
+            {
+                error = BotLang.GetLang(BotLangKey.ComponentInstallHasDependents, id);
+
+                return false;
+            }
+
+            if (!ComponentManager.UnloadComponent(id))
+            {
+                error = BotLang.GetLang(BotLangKey.ComponentInstallUnloadFail, id);
+
+                return false;
+            }
+        }
+
+        // 已安装但没有要求覆盖：交给面板询问
+        if (Directory.Exists(target) && !overwrite)
+        {
+            exists = true;
+            error = BotLang.GetLang(BotLangKey.ComponentInstallExists, id);
+
             return false;
         }
 
@@ -244,6 +305,52 @@ internal static class ComponentInstaller
         }
 
         BotManager.Logger.Info(BotLang.GetLang(BotLangKey.ComponentInstallSuccess, id));
+
+        return true;
+    }
+
+    /// <summary>
+    /// 检查组件依赖：只查组件依赖，NuGet 依赖安装后再补
+    /// </summary>
+    /// <param name="meta">待安装组件的清单</param>
+    /// <param name="error">失败原因</param>
+    private static bool CheckDependencies(MetaObj meta, out string error)
+    {
+        error = "";
+
+        var installed = new Dictionary<string, MetaObj>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in ComponentManager.ListAll())
+        {
+            if (string.Equals(item.Meta.Id, meta.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            installed.TryAdd(item.Meta.Id, item.Meta);
+        }
+
+        foreach (var dep in meta.Deps ?? [])
+        {
+            if (dep.Type != DepType.Component)
+            {
+                continue;
+            }
+
+            if (!installed.TryGetValue(dep.Id, out var target))
+            {
+                error = BotLang.GetLang(BotLangKey.ComponentInstallDepMissing, meta.Id, dep.Id);
+
+                return false;
+            }
+
+            if (!VersionUtil.Satisfies(target.Version, dep.Version))
+            {
+                error = BotLang.GetLang(BotLangKey.ComponentInstallDepVersion, meta.Id, dep.Id, dep.Version, target.Version);
+
+                return false;
+            }
+        }
 
         return true;
     }

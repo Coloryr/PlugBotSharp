@@ -1324,6 +1324,13 @@ select:disabled {
 
 .table tr.clickable { cursor: pointer; }
 
+.msg-instance {
+  max-width: 120px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .msg-preview {
   display: block;
   max-width: 520px;

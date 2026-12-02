@@ -144,6 +144,7 @@ internal static class AdminApi
                 x.Direction,
                 x.Component,
                 x.Instance,
+                x.SourceInstance,
                 x.SenderType,
                 x.Sender,
                 x.Target,
@@ -207,12 +208,13 @@ internal static class AdminApi
     }
 
     /// <summary>
-    /// 安装组件：上传 zip，或者指定本地 zip / 目录
+    /// 安装组件：上传 zip，或者指定本地 zip / 目录。已存在时返回 409，让面板确认覆盖
     /// </summary>
     private static async Task<IResult> Install(HttpContext ctx)
     {
         MetaObj? meta = null;
         string error;
+        bool exists;
 
         try
         {
@@ -220,6 +222,7 @@ internal static class AdminApi
             {
                 var form = await ctx.Request.ReadFormAsync(ctx.RequestAborted);
                 var file = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
+                var overwrite = IsTrue(form["overwrite"]);
 
                 if (file is null || file.Length == 0)
                 {
@@ -228,15 +231,16 @@ internal static class AdminApi
 
                 await using var stream = file.OpenReadStream();
 
-                if (!ComponentInstaller.TryInstallZip(stream, out meta, out error))
+                if (!ComponentInstaller.TryInstallZip(stream, overwrite, out meta, out error, out exists))
                 {
-                    return Fail(error);
+                    return exists ? Exists(meta?.Id ?? "", error) : Fail(error);
                 }
             }
             else
             {
                 var obj = await ReadJson(ctx, SourceGenerationContext.Default.AdminInstallObj);
                 var path = obj?.Path;
+                var overwrite = obj?.Overwrite == true;
 
                 if (string.IsNullOrWhiteSpace(path))
                 {
@@ -245,18 +249,18 @@ internal static class AdminApi
 
                 if (Directory.Exists(path))
                 {
-                    if (!ComponentInstaller.TryInstallFolder(path, out meta, out error))
+                    if (!ComponentInstaller.TryInstallFolder(path, overwrite, out meta, out error, out exists))
                     {
-                        return Fail(error);
+                        return exists ? Exists(meta?.Id ?? "", error) : Fail(error);
                     }
                 }
                 else if (File.Exists(path))
                 {
                     using var stream = File.OpenRead(path);
 
-                    if (!ComponentInstaller.TryInstallZip(stream, out meta, out error))
+                    if (!ComponentInstaller.TryInstallZip(stream, overwrite, out meta, out error, out exists))
                     {
-                        return Fail(error);
+                        return exists ? Exists(meta?.Id ?? "", error) : Fail(error);
                     }
                 }
                 else
@@ -287,6 +291,31 @@ internal static class AdminApi
             BotManager.Logger?.Error(e, BotLang.GetLang(BotLangKey.ComponentInstallFail, meta?.Id ?? "-", e.Message));
             return Fail(BotLang.GetLang(BotLangKey.ComponentInstallFail, meta?.Id ?? "-", e.Message));
         }
+    }
+
+    /// <summary>
+    /// 表单里的布尔值
+    /// </summary>
+    private static bool IsTrue(Microsoft.Extensions.Primitives.StringValues value)
+    {
+        var text = value.ToString();
+
+        return text.Equals("true", StringComparison.OrdinalIgnoreCase) || text == "1";
+    }
+
+    /// <summary>
+    /// 组件已经安装，返回 409 让面板确认是否覆盖
+    /// </summary>
+    private static IResult Exists(string id, string message)
+    {
+        return Results.Json(new
+        {
+            ok = false,
+            message = string.IsNullOrWhiteSpace(message)
+                ? BotLang.GetLang(BotLangKey.ComponentInstallExists, id)
+                : message,
+            data = new { id, exists = true }
+        }, statusCode: StatusCodes.Status409Conflict);
     }
 
     /// <summary>

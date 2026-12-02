@@ -19,7 +19,14 @@ internal sealed record MessageRecord
     /// </summary>
     public string Direction { get; init; } = "";
     public string Component { get; init; } = "";
+    /// <summary>
+    /// 目标实例 uuid：消息发到哪个实例
+    /// </summary>
     public string Instance { get; init; } = "";
+    /// <summary>
+    /// 来源实例 uuid：这条消息是哪个代理实例收 / 发的，导入的历史数据里可能是机器人 id
+    /// </summary>
+    public string SourceInstance { get; init; } = "";
     public string SenderType { get; init; } = "";
     public string Sender { get; init; } = "";
     public string Target { get; init; } = "";
@@ -135,6 +142,7 @@ internal static class MessageStore
                         Direction TEXT NOT NULL,
                         Component TEXT NOT NULL DEFAULT '',
                         Instance TEXT NOT NULL DEFAULT '',
+                        SourceInstance TEXT NOT NULL DEFAULT '',
                         SenderType TEXT NOT NULL DEFAULT '',
                         Sender TEXT NOT NULL DEFAULT '',
                         Target TEXT NOT NULL DEFAULT '',
@@ -147,6 +155,10 @@ internal static class MessageStore
                     CREATE INDEX IF NOT EXISTS IX_Messages_Direction ON Messages(Direction);
                     CREATE INDEX IF NOT EXISTS IX_Messages_ReplyId ON Messages(ReplyId);
                     """);
+
+                // 旧库没有来源实例列，补上并把以前塞在 Component 里的后缀拆出来
+                EnsureSourceInstance(conn);
+                Exec(conn, "CREATE INDEX IF NOT EXISTS IX_Messages_SourceInstance ON Messages(SourceInstance);");
             }
 
             s_queue = CreateQueue();
@@ -167,26 +179,98 @@ internal static class MessageStore
     }
 
     /// <summary>
+    /// 旧库补上 SourceInstance 列，并把以前拼在 Component 里的 /实例 拆开
+    /// </summary>
+    private static void EnsureSourceInstance(SqliteConnection conn)
+    {
+        var exists = false;
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "PRAGMA table_info(Messages)";
+
+            using var reader = cmd.ExecuteReader();
+
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), "SourceInstance", StringComparison.OrdinalIgnoreCase))
+                {
+                    exists = true;
+                    break;
+                }
+            }
+        }
+
+        if (exists)
+        {
+            return;
+        }
+
+        Exec(conn, "ALTER TABLE Messages ADD COLUMN SourceInstance TEXT NOT NULL DEFAULT ''");
+        Exec(conn, """
+            UPDATE Messages
+            SET SourceInstance = substr(Component, instr(Component, '/') + 1)
+            WHERE instr(Component, '/') > 0
+            """);
+        Exec(conn, """
+            UPDATE Messages
+            SET Component = substr(Component, 1, instr(Component, '/') - 1)
+            WHERE instr(Component, '/') > 0
+            """);
+        Exec(conn, "UPDATE Messages SET SourceInstance = Instance WHERE SourceInstance = ''");
+    }
+
+    /// <summary>
     /// 记一条收到的消息
     /// </summary>
     public static void RecordIncoming(ProxyMessage message)
     {
-        Record("in", message.Id, message, message.Message);
+        Record("in", message.Id, message.Uuid.ToString(), message, message.Message);
     }
 
     /// <summary>
     /// 记一条发出的消息
     /// </summary>
-    /// <param name="source">发起组件，插件 id 或代理 id</param>
+    /// <param name="source">发起组件，插件 id 或 代理id/实例uuid</param>
     public static void RecordOutgoing(ProxyMessage context, BaseMessage message, string source)
     {
-        Record("out", string.IsNullOrEmpty(source) ? context.Id : source, context, message);
+        var (component, instance) = SplitSource(source);
+
+        if (string.IsNullOrEmpty(component))
+        {
+            component = context.Id;
+        }
+
+        if (string.IsNullOrEmpty(instance))
+        {
+            instance = context.Uuid.ToString();
+        }
+
+        Record("out", component, instance, context, message);
+    }
+
+    /// <summary>
+    /// 把 source 拆成组件 id 和实例 uuid，插件发起的没有实例，返回空
+    /// </summary>
+    private static (string Component, string Instance) SplitSource(string source)
+    {
+        if (string.IsNullOrEmpty(source))
+        {
+            return ("", "");
+        }
+
+        var index = source.IndexOf('/');
+
+        return index > 0
+            ? (source[..index], source[(index + 1)..])
+            : (source, "");
     }
 
     /// <summary>
     /// 写队列
     /// </summary>
-    private static void Record(string direction, string component, ProxyMessage message, BaseMessage content)
+    private static void Record(string direction, string component, string sourceInstance,
+        ProxyMessage message, BaseMessage content)
     {
         if (!s_enabled)
         {
@@ -208,6 +292,7 @@ internal static class MessageStore
                 Direction = direction,
                 Component = component ?? "",
                 Instance = message.Uuid.ToString(),
+                SourceInstance = sourceInstance ?? "",
                 SenderType = message.SenderType.ToString(),
                 Sender = message.Sender ?? "",
                 Target = message.Target ?? "",
@@ -298,14 +383,15 @@ internal static class MessageStore
 
         cmd.Transaction = tx;
         cmd.CommandText = """
-            INSERT INTO Messages (Time, Direction, Component, Instance, SenderType, Sender, Target, ReplyId, Type, Content)
-            VALUES ($time, $direction, $component, $instance, $senderType, $sender, $target, $replyId, $type, $content)
+            INSERT INTO Messages (Time, Direction, Component, Instance, SourceInstance, SenderType, Sender, Target, ReplyId, Type, Content)
+            VALUES ($time, $direction, $component, $instance, $sourceInstance, $senderType, $sender, $target, $replyId, $type, $content)
             """;
 
         var time = cmd.Parameters.Add("$time", SqliteType.Text);
         var direction = cmd.Parameters.Add("$direction", SqliteType.Text);
         var component = cmd.Parameters.Add("$component", SqliteType.Text);
         var instance = cmd.Parameters.Add("$instance", SqliteType.Text);
+        var sourceInstance = cmd.Parameters.Add("$sourceInstance", SqliteType.Text);
         var senderType = cmd.Parameters.Add("$senderType", SqliteType.Text);
         var sender = cmd.Parameters.Add("$sender", SqliteType.Text);
         var target = cmd.Parameters.Add("$target", SqliteType.Text);
@@ -325,6 +411,7 @@ internal static class MessageStore
             direction.Value = item.Direction;
             component.Value = item.Component;
             instance.Value = item.Instance;
+            sourceInstance.Value = item.SourceInstance;
             senderType.Value = item.SenderType;
             sender.Value = item.Sender;
             target.Value = item.Target;
@@ -530,7 +617,7 @@ internal static class MessageStore
 
         var total = Convert.ToInt32(cmd.ExecuteScalar());
 
-        cmd.CommandText = "SELECT Id, Time, Direction, Component, Instance, SenderType, Sender, Target, ReplyId, Type, Content FROM Messages"
+        cmd.CommandText = "SELECT Id, Time, Direction, Component, Instance, SourceInstance, SenderType, Sender, Target, ReplyId, Type, Content FROM Messages"
             + filter + " ORDER BY Id DESC LIMIT $limit OFFSET $offset";
 
         var page = Math.Max(1, query.Page);
@@ -552,12 +639,13 @@ internal static class MessageStore
                 Direction = reader.GetString(2),
                 Component = reader.GetString(3),
                 Instance = reader.GetString(4),
-                SenderType = reader.GetString(5),
-                Sender = reader.GetString(6),
-                Target = reader.GetString(7),
-                ReplyId = reader.GetString(8),
-                Type = reader.GetString(9),
-                Content = reader.GetString(10)
+                SourceInstance = reader.GetString(5),
+                SenderType = reader.GetString(6),
+                Sender = reader.GetString(7),
+                Target = reader.GetString(8),
+                ReplyId = reader.GetString(9),
+                Type = reader.GetString(10),
+                Content = reader.GetString(11)
             });
         }
 

@@ -227,10 +227,10 @@ public static class BotManager
             CreateDirs = true
         };
 
-        // 控制台也输出一份，方便直接看运行情况
+        // 控制台也输出一份，带上 logger 才能看出是哪个组件 / 实例
         var consoleTarget = new ColoredConsoleTarget("console")
         {
-            Layout = "[${level:uppercase=true}] ${message}${onexception:${newline}${exception:format=ToString}}"
+            Layout = "[${level:uppercase=true}][${logger}] ${message}${onexception:${newline}${exception:format=ToString}}"
         };
 
         config.AddRule(LogLevel.Debug, LogLevel.Fatal, fileTarget);

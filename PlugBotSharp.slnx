@@ -8,6 +8,9 @@
   <Project Path="Lib/PlugBotSharp.OneBotLib/PlugBotSharp.OneBotLib.csproj" />
   <Project Path="Lib/PlugBotSharp.QQLib/PlugBotSharp.QQLib.csproj" />
   <Project Path="Plugin/DemoPlugin/DemoPlugin.csproj" />
+  <Project Path="Plugin/McPingPlugin/McPingPlugin.csproj" />
+  <Project Path="Plugin/QaPlugin/QaPlugin.csproj" />
+  <Project Path="Plugin/SystemInfoPlugin/SystemInfoPlugin.csproj" />
   <Project Path="Proxy/PlugBotSharp.GsCoreProxy/PlugBotSharp.GsCoreProxy.csproj" />
   <Project Path="Proxy/PlugBotSharp.DiscordProxy/PlugBotSharp.DiscordProxy.csproj" />
   <Project Path="Proxy/PlugBotSharp.GitHubProxy/PlugBotSharp.GitHubProxy.csproj" />

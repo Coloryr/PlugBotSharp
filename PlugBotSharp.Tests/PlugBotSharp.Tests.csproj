@@ -23,6 +23,9 @@
     <ProjectReference Include="..\Core\PlugBotSharp.Core\PlugBotSharp.Core.csproj" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.QQProxy\PlugBotSharp.QQProxy.csproj" />
     <ProjectReference Include="..\Plugin\DemoPlugin\DemoPlugin.csproj" />
+    <ProjectReference Include="..\Plugin\McPingPlugin\McPingPlugin.csproj" />
+    <ProjectReference Include="..\Plugin\QaPlugin\QaPlugin.csproj" />
+    <ProjectReference Include="..\Plugin\SystemInfoPlugin\SystemInfoPlugin.csproj" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.OneBotProxy\PlugBotSharp.OneBotProxy.csproj" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.GsCoreProxy\PlugBotSharp.GsCoreProxy.csproj" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.KookProxy\PlugBotSharp.KookProxy.csproj" />

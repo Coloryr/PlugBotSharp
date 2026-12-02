@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using PlugBotSharp.Api.Messages;
 using PlugBotSharp.Core.Storage;
 
@@ -53,10 +54,40 @@ public class MessageStoreTests : IDisposable
         Assert.Equal("in", incoming.Items[0].Direction);
         Assert.Equal("alice", incoming.Items[0].Sender);
         Assert.Equal("m1", incoming.Items[0].ReplyId);
+        Assert.Equal(uuid.ToString(), incoming.Items[0].SourceInstance);
 
         Assert.Equal(1, outgoing.Total);
         Assert.Equal("pong", outgoing.Items[0].Content);
         Assert.Equal("out", outgoing.Items[0].Direction);
+        Assert.Equal(uuid.ToString(), outgoing.Items[0].SourceInstance);
+    }
+
+    [Fact]
+    public void Proxy_source_is_split_into_component_and_instance()
+    {
+        var target = Guid.NewGuid();
+        var source = Guid.NewGuid();
+
+        var context = new ProxyMessage
+        {
+            Id = "qqproxy",
+            Uuid = target,
+            SenderType = MessageSenderType.Group,
+            Sender = "alice",
+            Target = "group-1",
+            Message = new TextMessage("hello")
+        };
+
+        MessageStore.RecordOutgoing(context, new TextMessage("reply"), "gscoreproxy/" + source);
+
+        WaitIdle();
+
+        var page = MessageStore.Query(new MessageQuery { Direction = "out" });
+
+        Assert.Equal(1, page.Total);
+        Assert.Equal("gscoreproxy", page.Items[0].Component);
+        Assert.Equal(source.ToString(), page.Items[0].SourceInstance);
+        Assert.Equal(target.ToString(), page.Items[0].Instance);
     }
 
     [Fact]
@@ -113,6 +144,69 @@ public class MessageStoreTests : IDisposable
         Assert.Equal(1, MessageStore.Query(new MessageQuery()).Total);
         Assert.Equal(1, MessageStore.Query(new MessageQuery { Direction = "in" }).Total);
         Assert.Equal(0, MessageStore.Query(new MessageQuery { Direction = "out" }).Total);
+    }
+
+    [Fact]
+    public void Old_database_is_migrated_with_source_instance()
+    {
+        MessageStore.Stop();
+
+        var file = Path.Combine(Path.GetTempPath(), "pbs-old-" + Guid.NewGuid().ToString("N") + ".db");
+
+        try
+        {
+            using (var conn = new SqliteConnection($"Data Source={file}"))
+            {
+                conn.Open();
+
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    CREATE TABLE Messages (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Time TEXT NOT NULL,
+                        Direction TEXT NOT NULL,
+                        Component TEXT NOT NULL DEFAULT '',
+                        Instance TEXT NOT NULL DEFAULT '',
+                        SenderType TEXT NOT NULL DEFAULT '',
+                        Sender TEXT NOT NULL DEFAULT '',
+                        Target TEXT NOT NULL DEFAULT '',
+                        ReplyId TEXT NOT NULL DEFAULT '',
+                        Type TEXT NOT NULL DEFAULT '',
+                        Content TEXT NOT NULL DEFAULT ''
+                    );
+
+                    INSERT INTO Messages (Time, Direction, Component, Instance, SenderType, Sender, Target, ReplyId, Type, Content)
+                    VALUES ('2026-01-01 00:00:00.000', 'out', 'gscoreproxy/98c0f03f', 'target-uuid',
+                            'Group', 'alice', 'group-1', '', 'Text', 'hello');
+                    """;
+                cmd.ExecuteNonQuery();
+            }
+
+            MessageStore.Init(file, true, 7);
+            WaitIdle();
+
+            var page = MessageStore.Query(new MessageQuery { Direction = "out" });
+
+            Assert.Equal(1, page.Total);
+            Assert.Equal("gscoreproxy", page.Items[0].Component);
+            Assert.Equal("98c0f03f", page.Items[0].SourceInstance);
+            Assert.Equal("target-uuid", page.Items[0].Instance);
+        }
+        finally
+        {
+            MessageStore.Stop();
+
+            try
+            {
+                File.Delete(file);
+                File.Delete(file + "-wal");
+                File.Delete(file + "-shm");
+            }
+            catch
+            {
+                // 临时文件删不掉不影响测试结果
+            }
+        }
     }
 
     [Fact]

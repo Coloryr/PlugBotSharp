@@ -410,6 +410,14 @@ internal static class ComponentManager
     }
 
     /// <summary>
+    /// 是否有已加载的组件依赖它，覆盖安装前要确认
+    /// </summary>
+    internal static bool HasDependents(string id)
+    {
+        return GetDependents(id).Any();
+    }
+
+    /// <summary>
     /// 找出依赖指定组件的组件
     /// </summary>
     private static IEnumerable<string> GetDependents(string id)

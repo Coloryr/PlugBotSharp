@@ -42,7 +42,11 @@ async function request(path, options = {}) {
   }
 
   if (!res.ok || (body && body.ok === false)) {
-    throw new Error((body && body.message) || 'HTTP ' + res.status)
+    const error = new Error((body && body.message) || 'HTTP ' + res.status)
+    error.status = res.status
+    error.body = body
+
+    throw error
   }
 
   return body || { ok: true, message: '', data: null }
@@ -68,10 +72,14 @@ export const api = {
     return request(path, { method: 'DELETE' })
   },
 
-  /** 上传文件 */
-  upload(path, file) {
+  /** 上传文件，fields 是额外的表单字段 */
+  upload(path, file, fields) {
     const form = new FormData()
     form.append('file', file, file.name)
+
+    for (const [key, value] of Object.entries(fields || {})) {
+      form.append(key, value)
+    }
 
     return request(path, { method: 'POST', body: form })
   }

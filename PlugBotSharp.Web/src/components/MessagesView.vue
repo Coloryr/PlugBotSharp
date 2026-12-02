@@ -227,6 +227,7 @@ onBeforeUnmount(stopTimer)
           <th style="width: 158px">时间</th>
           <th style="width: 76px">方向</th>
           <th style="width: 150px">组件</th>
+          <th style="width: 120px">来源实例</th>
           <th style="width: 210px">会话</th>
           <th style="width: 80px">类型</th>
           <th>内容</th>
@@ -241,6 +242,12 @@ onBeforeUnmount(stopTimer)
             </span>
           </td>
           <td>{{ componentName(item.component) }}</td>
+          <td
+            class="mono msg-instance"
+            :title="'来源 ' + (item.sourceInstance || '-') + '，目标 ' + (item.instance || '-')"
+          >
+            {{ item.sourceInstance || item.instance || '-' }}
+          </td>
           <td class="mono">
             <span :title="item.sender">{{ item.sender || '-' }}</span>
             <span class="muted"> → </span>
@@ -275,8 +282,10 @@ onBeforeUnmount(stopTimer)
         <dd>{{ detail.direction === 'in' ? '收到' : '发出' }}</dd>
         <dt>组件</dt>
         <dd>{{ componentName(detail.component) }} <span class="mono muted">{{ detail.component }}</span></dd>
-        <dt>实例</dt>
-        <dd class="mono">{{ detail.instance }}</dd>
+        <dt>来源实例</dt>
+        <dd class="mono">{{ detail.sourceInstance || '-' }}</dd>
+        <dt>目标实例</dt>
+        <dd class="mono">{{ detail.instance || '-' }}</dd>
         <dt>会话</dt>
         <dd class="mono">{{ detail.senderType }} · {{ detail.sender }} → {{ detail.target || '私聊' }}</dd>
         <dt>引用</dt>
