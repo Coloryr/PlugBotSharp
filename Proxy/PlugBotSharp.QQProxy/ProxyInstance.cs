@@ -288,6 +288,13 @@ public class ProxyInstance : IProxyInstasnce
             return;
         }
 
+        // 频道消息走子频道接口，群 / 单聊走 v2 接口
+        if (message.SenderType is MessageSenderType.Guild or MessageSenderType.GuildUser)
+        {
+            await SendGuildAsync(message, reply);
+            return;
+        }
+
         // 一条 QQ 消息只能有一个 msg_type，列表逐条发，每条都要有自己的 msg_seq
         if (reply is ListMessage list)
         {
@@ -437,6 +444,47 @@ public class ProxyInstance : IProxyInstasnce
         catch (Exception e)
         {
             Logger.Error(e, ProxyLang.GetLang(ProxyLangKey.SendError, target));
+        }
+    }
+
+    /// <summary>
+    /// 发一条子频道消息，引用和被动回复都按频道接口的字段填
+    /// </summary>
+    /// <param name="message">收到的消息，Target 是子频道 id</param>
+    /// <param name="reply">要回复的消息</param>
+    private async Task SendGuildAsync(ProxyMessage message, BaseMessage reply)
+    {
+        if (string.IsNullOrEmpty(message.Target))
+        {
+            Logger.Warn(ProxyLang.GetLang(ProxyLangKey.TargetEmpty));
+
+            return;
+        }
+
+        var obj = QQMessage.ToGuild(reply);
+
+        if (obj is null)
+        {
+            Logger.Debug($"频道不支持的消息 {reply.Type}");
+
+            return;
+        }
+
+        obj.MsgId = message.ReplyId;
+        obj.EventId = message.ReplyEventId;
+
+        try
+        {
+            var res = await QQApi.SendGuildMessageAsync(_token ?? "", message.Target, obj);
+
+            if (res is null)
+            {
+                Logger.Warn(ProxyLang.GetLang(ProxyLangKey.SendFail, message.Target));
+            }
+        }
+        catch (Exception e)
+        {
+            Logger.Error(e, ProxyLang.GetLang(ProxyLangKey.SendError, message.Target));
         }
     }
 
@@ -782,7 +830,7 @@ public class ProxyInstance : IProxyInstasnce
     {
         _token = null;
 
-        var obj = new GetAppAccessTokenObj()
+        var obj = new AppAccessTokenObj()
         {
             AppId = _data.AppId,
             Clientecret = _data.AppSecret

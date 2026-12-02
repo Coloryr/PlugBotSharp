@@ -1,4 +1,5 @@
 using PlugBotSharp.Core.Auth;
+using PlugBotSharp.Core.Components;
 
 namespace PlugBotSharp.Core;
 

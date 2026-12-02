@@ -1,6 +1,4 @@
-using PlugBotSharp.QQLib;
-
-namespace PlugBotSharp.QQProxy;
+namespace PlugBotSharp.QQLib;
 
 /// <summary>
 /// 一次发送的结果，Data 为空时 Code 是平台错误码

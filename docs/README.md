@@ -209,7 +209,7 @@ Plugin / Proxy 的 RegisterEventHook 在 Load 末尾调，注册 / 订阅只能�
 | 文档 | 查什么 |
 | --- | --- |
 | [消息与插件参考](./reference/plugin.md) | 统一消息类型清单、平台独有消息、DemoPlugin 命令 |
-| [代理实现参考](./reference/proxy.md) | 代理消息模型、分发链路、QQ / OneBot / GsCore 的实现细节 |
+| [代理实现参考](./reference/proxy.md) | 代理消息模型、分发链路、QQ / OneBot / GsCore / KOOK / Discord 的实现细节 |
 | [清单与打包参考](./reference/package.md) | `Meta.json` 字段、NuGet 细节、打包和安装 |
 | [接口与 API 参考](./reference/api.md) | 组件接口表、`IRegister` 全表、`ComponentApi`、http、证书 |
 | [运行与构建参考](./reference/runtime.md) | 工程结构、构建、运行目录、启停与重载、面板 HTTP 接口、已知限制 |

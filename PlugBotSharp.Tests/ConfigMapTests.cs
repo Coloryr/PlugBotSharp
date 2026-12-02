@@ -1,4 +1,5 @@
 using System.Text.Json;
+using PlugBotSharp.Api.Configs;
 using PlugBotSharp.Core.Configs;
 
 namespace PlugBotSharp.Tests;

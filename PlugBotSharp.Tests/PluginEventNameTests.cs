@@ -1,5 +1,4 @@
-using PlugBotSharp.Core;
-using PlugBotSharp.Core.Http;
+using PlugBotSharp.Api.Events;
 
 namespace PlugBotSharp.Tests;
 

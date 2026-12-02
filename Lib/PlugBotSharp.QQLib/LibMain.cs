@@ -1,4 +1,5 @@
-using PlugBotSharp.Core;
+using NLog;
+using PlugBotSharp.Api;
 
 namespace PlugBotSharp.QQLib;
 
@@ -7,9 +8,16 @@ namespace PlugBotSharp.QQLib;
 /// </summary>
 public class LibMain : IBaseLib
 {
+    /// <summary>
+    /// 日志
+    /// </summary>
+    public static Logger Logger;
+
     /// <inheritdoc/>
     public bool Init(string path)
     {
+        Logger = LogManager.GetLogger($"QQLib");
+
         return true;
     }
 

@@ -1,6 +1,6 @@
 using NLog;
-using PlugBotSharp.Core.Configs;
-using PlugBotSharp.Core;
+using PlugBotSharp.Api.Configs;
+using PlugBotSharp.Api;
 
 namespace PlugBotSharp.QQProxy;
 
@@ -46,7 +46,7 @@ public class ProxyMain : IBaseProxy
     }
 
     /// <inheritdoc/>
-    public void RegisterEventHook(PlugBotSharp.Core.IRegister register)
+    public void RegisterEventHook(IRegister register)
     {
     }
 

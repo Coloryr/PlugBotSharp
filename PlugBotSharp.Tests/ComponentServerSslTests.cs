@@ -1,9 +1,8 @@
-using System.Net;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Builder;
 using System.Security.Cryptography.X509Certificates;
-using PlugBotSharp.Core;
 using PlugBotSharp.Core.Http;
+using PlugBotSharp.Api;
 
 namespace PlugBotSharp.Tests;
 

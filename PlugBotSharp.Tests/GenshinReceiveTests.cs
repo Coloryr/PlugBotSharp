@@ -1,7 +1,8 @@
 using System.Text;
+using PlugBotSharp.Api.Messages;
 using PlugBotSharp.Core;
+using PlugBotSharp.Core.Components;
 using PlugBotSharp.Core.Http;
-using PlugBotSharp.Core.Messages;
 using PlugBotSharp.GsCoreProxy;
 
 namespace PlugBotSharp.Tests;

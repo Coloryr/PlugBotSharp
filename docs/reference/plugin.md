@@ -77,7 +77,38 @@ public void RegisterEventHook(IRegister register)
 | `MarkdownMessage` | `msg_type: 2` | `markdown` 段 | `type: 9` |
 | `ReplyMessage` | `message_reference` | `reply` 段 | 引用回复 |
 
-每个消息类型一个文件，在 `Core/PlugBotSharp.Core/Messages` 下；`ListMessage` 用来把多条合成一条发送，代理会按自己的限制拆开。
+每个消息类型一个文件，在 `Core/PlugBotSharp.Api/Messages` 下；`ListMessage` 用来把多条合成一条发送，代理会按自己的限制拆开。
+
+## 事件消息
+
+进群、退群、成员变动、加群申请这类平台事件没有正文，用 `EventMessage` 的子类型表示，和普通消息走同一条分发链路：
+
+| 层级 | 公共字段 | 子类型 |
+| --- | --- | --- |
+| `EventMessage` | `Event`、`EventId`、`Timestamp`、`UnionOpenId` | 抽象基类 |
+| `GroupEventMessage` | `GroupOpenId`、`OperatorOpenId`、`UnionGroupOpenId` | `GroupAddRobotMessage`、`GroupDelRobotMessage`、`GroupMsgReceiveMessage`、`GroupMsgRejectMessage` |
+| `GroupMemberEventMessage` | `MemberOpenId` | `GroupMemberAddMessage`、`GroupMemberRemoveMessage`、`GroupJoinRequestMessage`、`GroupAdminMessage`、`GroupBanMessage` |
+| `FriendEventMessage` | `UserOpenId` | `FriendAddMessage`、`FriendDeleteMessage`、`FriendMsgReceiveMessage`、`FriendMsgRejectMessage`、`FriendRequestMessage` |
+
+另有直接继承 `EventMessage` 的 `MessageRecallMessage`（`GroupOpenId` / `MemberOpenId` / `MessageId`）和 `RawEventMessage`。
+
+频道事件是另一棵树，都带 `GuildOpenId` / `OperatorOpenId`：
+
+| 层级 | 公共字段 | 子类型 |
+| --- | --- | --- |
+| `GuildEventMessage` | `GuildOpenId`、`OperatorOpenId` | 抽象基类 |
+| `GuildDetailEventMessage` | `Name`、`Icon`、`OwnerOpenId`、`MemberCount`、`MaxMembers`、`Description`、`JoinedAt` | `GuildCreateMessage`、`GuildUpdateMessage`、`GuildDeleteMessage` |
+| `ChannelEventMessage` | `ChannelOpenId`、`Name`、`ChannelType`、`SubType`、`OwnerOpenId` | `ChannelCreateMessage`、`ChannelUpdateMessage`、`ChannelDeleteMessage` |
+| `GuildMemberEventMessage` | `MemberOpenId`、`Nick`、`Roles`、`JoinedAt` | `GuildMemberAddMessage`、`GuildMemberUpdateMessage`、`GuildMemberRemoveMessage` |
+| `MessageReactionEventMessage` | `ChannelOpenId`、`MessageId`、`UserOpenId`、`EmojiId`、`EmojiName` | `MessageReactionAddMessage`、`MessageReactionRemoveMessage` |
+
+`MessageDeleteMessage` 直接继承 `GuildEventMessage`，带 `ChannelOpenId` / `MessageId`。频道消息本身（`AT_MESSAGE_CREATE` / `MESSAGE_CREATE` / `DIRECT_MESSAGE_CREATE`）走普通消息，不包成事件，见下一条。
+
+- `Event` 是统一的枚举，只关心"发生了什么"时按它 switch；要具体字段就按子类匹配
+- `GroupMemberRemoveMessage` 多一个 `UserOpenId`，`FriendAddMessage` 多 `Scene` / `SceneParam` / `ShortCode`，`GroupJoinRequestMessage` 多 `JoinRequest`（`RequestId`、申请人、验证消息都在里面）
+- `GroupAdminMessage.IsSet` 区分设置 / 取消管理员，`GroupBanMessage.Lifted` / `Duration` 区分解禁 / 禁言和时长，`FriendRequestMessage` 和加群申请一样靠 `RequestId` 去调用审批接口
+- 代理认不出来的事件用 `RawEventMessage` 直通：`Name` 是代理起的事件名，`Payload` 是原始报文，和 `RawMessage` 一个思路
+- 事件没有可回复的消息 id，插件返回的回复不一定发得出去；要发消息用 `SendHandle`
 
 ## 平台独有消息
 

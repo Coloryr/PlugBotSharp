@@ -37,7 +37,11 @@ public enum MessageType
     /// <summary>
     /// 直通消息，内容由代理自己解释
     /// </summary>
-    Raw
+    Raw,
+    /// <summary>
+    /// 事件消息
+    /// </summary>
+    Event,
 }
 
 /// <summary>

@@ -185,6 +185,7 @@ public class EchoInstance : IProxyInstasnce
 - `Dispatch` 是**同步**的，插件回调可能很慢，别在锁里调
 - 返回 `List<BaseMessage>`，按 `message.Type` 分派到平台格式（文本、图片、列表……）
 - 平台发不了的类型直接丢，不要抛异常
+- 平台事件（进群、成员变动、加群申请）没有正文，转成 `EventMessage` 的子类型再 `Dispatch`；事件没有消息 id，回复一般发不出去
 
 ```csharp
 /// <summary>

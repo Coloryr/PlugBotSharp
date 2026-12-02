@@ -30,7 +30,6 @@ public enum ProxyLangKey
     CallbackResponse,
     CallbackSignatureFail,
     EventParseError,
-    ApiError,
     PassiveLimit,
     ActiveFail,
     SendBlocked,
@@ -38,6 +37,7 @@ public enum ProxyLangKey
     SendFail,
     SendError,
     NotReady,
+    TargetEmpty,
     CertNotFound,
 
     TokenFail,
@@ -113,8 +113,6 @@ public static class ProxyLang
                 return "回调签名校验失败，事件已丢弃";
             case ProxyLangKey.EventParseError:
                 return "事件解析失败 {0} {1}";
-            case ProxyLangKey.ApiError:
-                return "请求 {0} 失败 {1} {2}";
             case ProxyLangKey.PassiveLimit:
                 return "被动回复次数用完 {0}，改成主动发送";
             case ProxyLangKey.ActiveFail:
@@ -129,6 +127,8 @@ public static class ProxyLang
                 return "发送消息异常 {0}";
             case ProxyLangKey.NotReady:
                 return "实例未启用，消息不回复";
+            case ProxyLangKey.TargetEmpty:
+                return "消息没有目标子频道，不发送";
             case ProxyLangKey.CertNotFound:
                 return "找不到证书 {0}，检查 Certs 目录";
 
@@ -198,8 +198,6 @@ public static class ProxyLang
                 return "Callback signature verification failed, event dropped";
             case ProxyLangKey.EventParseError:
                 return "Event parse failed {0} {1}";
-            case ProxyLangKey.ApiError:
-                return "Request {0} failed {1} {2}";
             case ProxyLangKey.PassiveLimit:
                 return "Passive reply limit reached {0}, sending actively";
             case ProxyLangKey.ActiveFail:
@@ -214,6 +212,8 @@ public static class ProxyLang
                 return "Send message error {0}";
             case ProxyLangKey.NotReady:
                 return "Instance is not enabled, messages are ignored";
+            case ProxyLangKey.TargetEmpty:
+                return "No target channel, message skipped";
             case ProxyLangKey.CertNotFound:
                 return "Cert {0} not found, check the Certs folder";
 

@@ -1,8 +1,9 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using PlugBotSharp.Core;
-using PlugBotSharp.Core.Configs;
-using PlugBotSharp.Core.Messages;
+using System.Text.Json.Nodes;
+using PlugBotSharp.Api;
+using PlugBotSharp.Api.Configs;
+using PlugBotSharp.Api.Messages;
 
 namespace PlugBotSharp.GsCoreProxy;
 
@@ -388,6 +389,82 @@ public class GenshinInstance : IProxyInstasnce
     }
 
     /// <summary>
+    /// 平台事件转成 core 的 meta 事件：core 拦截 meta- 段，交给 on_meta 触发器的插件
+    /// </summary>
+    /// <param name="evt">事件</param>
+    internal GsMessageReceive? ToMetaReceive(EventMessage evt)
+    {
+        var (name, group, user, data) = ToMetaEvent(evt);
+
+        if (name is null)
+        {
+            return null;
+        }
+
+        var isGroup = group.Length > 0;
+
+        return new GsMessageReceive
+        {
+            BotId = _data.BotId,
+            MsgId = evt.EventId,
+            UserType = isGroup ? "group" : "direct",
+            GroupId = isGroup ? group : null,
+            UserId = user,
+            Sender = new Dictionary<string, string> { ["user_id"] = user },
+            Content =
+            [
+                new GsMessage
+                {
+                    Type = "meta-" + name,
+                    Data = data
+                }
+            ]
+        };
+    }
+
+    /// <summary>
+    /// 事件转成 core 认的 meta 事件名和 data，core 只有进群、退群、戳一戳三种标准事件
+    /// </summary>
+    private static (string? Name, string Group, string User, JsonObject Data) ToMetaEvent(EventMessage evt)
+    {
+        switch (evt)
+        {
+            case GroupMemberAddMessage add:
+                return ("user_join_group", add.GroupOpenId, add.MemberOpenId,
+                    MemberData(add.MemberOpenId, add.GroupOpenId, add.OperatorOpenId));
+            case GroupMemberRemoveMessage remove:
+                return ("user_exit_group", remove.GroupOpenId, remove.MemberOpenId,
+                    MemberData(remove.MemberOpenId, remove.GroupOpenId, remove.OperatorOpenId));
+            case RawEventMessage { Name: "notice.notify.poke" } poke:
+                var group = poke.Payload["group_id"]?.ToString() ?? "";
+                var user = poke.Payload["user_id"]?.ToString() ?? "";
+
+                return ("poke", group, user, new JsonObject
+                {
+                    ["user_id"] = user,
+                    ["group_id"] = group,
+                    ["target_id"] = poke.Payload["target_id"]?.ToString() ?? ""
+                });
+            default:
+                // 其余事件 core 没有对应的标准 meta 事件，不转
+                return (null, "", "", new JsonObject());
+        }
+    }
+
+    /// <summary>
+    /// 成员事件的 data，顶层字段 core 也会拿来回填会话
+    /// </summary>
+    private static JsonObject MemberData(string user, string group, string op)
+    {
+        return new JsonObject
+        {
+            ["user_id"] = user,
+            ["group_id"] = group,
+            ["operator_id"] = op
+        };
+    }
+
+    /// <summary>
     /// 平台消息转给 gsuid_core
     /// </summary>
     private List<BaseMessage> Forward(ProxyMessage message)
@@ -395,6 +472,18 @@ public class GenshinInstance : IProxyInstasnce
         // 自己的消息在 OnReceived 里处理，这里不再转，避免回环
         if (message.Id == _proxyId)
         {
+            return [];
+        }
+
+        // 平台事件转成 core 的 meta 事件，gs 插件用 on_meta 订阅进群 / 退群 / 戳一戳
+        if (message.Message is EventMessage evt)
+        {
+            if (ToMetaReceive(evt) is { } meta)
+            {
+                RememberRoute(message);
+                _ = SendToCoreAsync(meta);
+            }
+
             return [];
         }
 

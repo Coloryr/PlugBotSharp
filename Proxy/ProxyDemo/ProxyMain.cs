@@ -1,6 +1,6 @@
 using NLog;
-using PlugBotSharp.Core;
-using PlugBotSharp.Core.Configs;
+using PlugBotSharp.Api;
+using PlugBotSharp.Api.Configs;
 
 namespace ProxyDemo;
 

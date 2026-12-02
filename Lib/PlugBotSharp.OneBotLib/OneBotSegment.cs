@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using PlugBotSharp.Core.Messages;
+using PlugBotSharp.Api.Messages;
 
 namespace PlugBotSharp.OneBotLib;
 

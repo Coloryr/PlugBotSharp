@@ -1,4 +1,4 @@
-using PlugBotSharp.Core.Messages;
+using PlugBotSharp.Api.Messages;
 using PlugBotSharp.QQLib;
 
 namespace PlugBotSharp.QQProxy;

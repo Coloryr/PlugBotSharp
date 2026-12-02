@@ -25,8 +25,10 @@ Deps =
 
 | 运行库 | 提供什么 |
 | --- | --- |
-| `qqlib`（`PlugBotSharp.QQLib`） | QQ 消息体、键盘、卡片、`QQMessage` 转换 |
+| `qqlib`（`PlugBotSharp.QQLib`） | QQ 消息体、键盘、卡片、`QQMessage` 转换，机器人 / 用户 / 群 / 频道 / 身份组 / 权限 / 内容接口封装 |
 | `onebotlib`（`PlugBotSharp.OneBotLib`） | OneBot 11/12 段模型、`OneBotSegment` |
+| `kooklib`（`PlugBotSharp.KookLib`） | KOOK 报文模型、网关和发消息接口、`KookMessage` 转换 |
+| `discordlib`（`PlugBotSharp.DiscordLib`） | Discord 报文模型、网关和发消息接口、`DiscordMessage` 转换 |
 | `demolib`（`DemoLib`） | 示例运行库，演示 Lib 组件的写法 |
 
 用运行时库的两条规矩：

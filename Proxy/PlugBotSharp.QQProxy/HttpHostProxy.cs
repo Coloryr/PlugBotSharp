@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using PlugBotSharp.Core;
-using PlugBotSharp.Core.Messages;
+using PlugBotSharp.Api;
+using PlugBotSharp.Api.Messages;
 using PlugBotSharp.QQLib;
 
 namespace PlugBotSharp.QQProxy;

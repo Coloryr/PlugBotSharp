@@ -1,5 +1,6 @@
 ﻿using System.Security.Cryptography;
 using System.Text;
+using PlugBotSharp.Api.Configs;
 using PlugBotSharp.Core.Configs;
 
 namespace PlugBotSharp.Core.Auth;

@@ -1,5 +1,5 @@
 using NLog;
-using PlugBotSharp.Core;
+using PlugBotSharp.Api;
 
 namespace PlugBotSharp.OneBotProxy;
 

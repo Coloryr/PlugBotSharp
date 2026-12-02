@@ -25,6 +25,8 @@
     <ProjectReference Include="..\Plugin\DemoPlugin\DemoPlugin.csproj" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.OneBotProxy\PlugBotSharp.OneBotProxy.csproj" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.GsCoreProxy\PlugBotSharp.GsCoreProxy.csproj" />
+    <ProjectReference Include="..\Proxy\PlugBotSharp.KookProxy\PlugBotSharp.KookProxy.csproj" />
+    <ProjectReference Include="..\Proxy\PlugBotSharp.DiscordProxy\PlugBotSharp.DiscordProxy.csproj" />
   </ItemGroup>
 
 </Project>

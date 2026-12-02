@@ -1,5 +1,5 @@
-using PlugBotSharp.Core;
-using PlugBotSharp.Core.Http;
+using PlugBotSharp.Api.Configs;
+using PlugBotSharp.Core.Components;
 
 namespace PlugBotSharp.Tests;
 
@@ -50,6 +50,6 @@ public class PluginLifecycleExtraTests : ComponentTestBase
         assembly.Enable();
 
         Assert.True(ComponentManager.TryGetConfigMap("demo", out var map));
-        Assert.IsType<PlugBotSharp.Core.Configs.ConfigStringMap>(map["Name"]);
+        Assert.IsType<ConfigStringMap>(map["Name"]);
     }
 }

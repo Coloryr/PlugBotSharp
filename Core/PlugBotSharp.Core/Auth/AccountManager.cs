@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using PlugBotSharp.Api.Configs;
 using PlugBotSharp.Core.Configs;
 
 namespace PlugBotSharp.Core.Auth;

@@ -1,5 +1,5 @@
 using System.Text.Json;
-using PlugBotSharp.Core.Messages;
+using PlugBotSharp.Api.Messages;
 
 namespace PlugBotSharp.QQLib;
 
@@ -76,6 +76,34 @@ public static class QQMessage
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// 转成子频道消息体，只支持文本，引用消息转成 message_reference
+    /// </summary>
+    /// <param name="message">通用消息</param>
+    /// <returns>内容为空且没有引用时返回 null</returns>
+    public static SendGuildMessageObj? ToGuild(BaseMessage message)
+    {
+        var content = PickContent(message) switch
+        {
+            TextMessage text => text.Text,
+            MarkdownMessage markdown => markdown.Content,
+            _ => null
+        };
+
+        var quoted = FindReplyId(message);
+
+        if (string.IsNullOrEmpty(content) && quoted is null)
+        {
+            return null;
+        }
+
+        return new SendGuildMessageObj
+        {
+            Content = content,
+            MessageReference = quoted is null ? null : new MessageReferenceObj { MessageId = quoted }
+        };
     }
 
     /// <summary>

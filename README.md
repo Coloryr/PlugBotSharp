@@ -4,7 +4,7 @@
 
 - 面板和机器人跑在同一个进程里，分发时只需要一个目录
 - 组件是一个 zip，拖进面板就能装，加载 / 卸载 / 禁用都不用重启
-- 官方带 QQ 机器人（QQProxy）、OneBot 11 / 12（OneBotProxy）和 gsuid_core（GsCoreProxy）三种代理
+- 官方带 QQ 机器人（QQProxy）、OneBot 11 / 12（OneBotProxy）、gsuid_core（GsCoreProxy）、KOOK（KookProxy）和 Discord（DiscordProxy）五种代理
 - 仓库里有三个可以直接抄的示例组件：插件 `DemoPlugin`、代理 `ProxyDemo`、运行库 `DemoLib`
 - 登录、多账户、会话管理和登录防爆破都有
 
@@ -150,12 +150,12 @@ PlugBotSharp.QQProxy.dll
 | `PlugBotSharp.Web` | AGPL-3.0-or-later | [LICENSE](LICENSE) |
 | `PlugBotSharp.Tests` | AGPL-3.0-or-later | [LICENSE](LICENSE) |
 | `PlugBotSharp.Api` | MIT | [LICENSE-MIT](LICENSE-MIT) |
-| `PlugBotSharp.QQLib` / `PlugBotSharp.OneBotLib` | Apache-2.0 | [LICENSE-APACHE-2.0](LICENSE-APACHE-2.0) |
-| `PlugBotSharp.QQProxy` / `PlugBotSharp.OneBotProxy` / `PlugBotSharp.GsCoreProxy` | Apache-2.0 | [LICENSE-APACHE-2.0](LICENSE-APACHE-2.0) |
+| `PlugBotSharp.QQLib` / `PlugBotSharp.OneBotLib` / `PlugBotSharp.KookLib` / `PlugBotSharp.DiscordLib` | Apache-2.0 | [LICENSE-APACHE-2.0](LICENSE-APACHE-2.0) |
+| `PlugBotSharp.QQProxy` / `PlugBotSharp.OneBotProxy` / `PlugBotSharp.GsCoreProxy` / `PlugBotSharp.KookProxy` / `PlugBotSharp.DiscordProxy` | Apache-2.0 | [LICENSE-APACHE-2.0](LICENSE-APACHE-2.0) |
 | `DemoPlugin` / `DemoLib` / `ProxyDemo` | MIT | [LICENSE-MIT](LICENSE-MIT) |
 
 - 基于 `PlugBotSharp.Api`（MIT）开发自己的插件，插件本身可以自由选择协议
-- 引用 `QQLib` / `OneBotLib` 的组件按 Apache-2.0 发布
+- 引用 `QQLib` / `OneBotLib` / `KookLib` / `DiscordLib` 的组件按 Apache-2.0 发布
 - 修改宿主（`Core` / 启动器 / 面板）并按 AGPL 分发时，需要公开修改后的源码
 
 ## 文档

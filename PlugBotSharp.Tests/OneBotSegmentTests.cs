@@ -1,4 +1,3 @@
-using PlugBotSharp.Core.Messages;
 using PlugBotSharp.OneBotLib;
 
 namespace PlugBotSharp.Tests;

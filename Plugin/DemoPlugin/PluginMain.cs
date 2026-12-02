@@ -1,7 +1,7 @@
 using System.Text.Json;
-using PlugBotSharp.Core;
-using PlugBotSharp.Core.Configs;
-using PlugBotSharp.Core.Messages;
+using PlugBotSharp.Api;
+using PlugBotSharp.Api.Configs;
+using PlugBotSharp.Api.Messages;
 using PlugBotSharp.QQLib;
 
 namespace DemoPlugin;

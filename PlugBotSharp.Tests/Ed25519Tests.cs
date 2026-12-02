@@ -1,4 +1,4 @@
-using PlugBotSharp.QQProxy.Crypto;
+using PlugBotSharp.QQProxy;
 
 namespace PlugBotSharp.Tests;
 

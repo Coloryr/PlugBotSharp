@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Security.Cryptography;
 
-namespace PlugBotSharp.QQProxy.Crypto;
+namespace PlugBotSharp.QQProxy;
 
 /// <summary>
 /// Ed25519 签名算法（RFC 8032），QQ 平台回调验签用，只处理小数据，不追求常量时间

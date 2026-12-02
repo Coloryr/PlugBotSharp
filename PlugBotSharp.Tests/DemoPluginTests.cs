@@ -1,8 +1,9 @@
 using DemoPlugin;
+using PlugBotSharp.Api.Configs;
+using PlugBotSharp.Api.Messages;
 using PlugBotSharp.Core;
+using PlugBotSharp.Core.Components;
 using PlugBotSharp.Core.Http;
-using PlugBotSharp.Core.Configs;
-using PlugBotSharp.Core.Messages;
 using PlugBotSharp.QQLib;
 
 namespace PlugBotSharp.Tests;

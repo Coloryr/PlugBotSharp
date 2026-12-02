@@ -1,6 +1,5 @@
-using PlugBotSharp.Core;
-using PlugBotSharp.Core.Http;
-using PlugBotSharp.Core.Configs;
+using PlugBotSharp.Core.Components;
+using PlugBotSharp.Api.Configs;
 
 namespace PlugBotSharp.Tests;
 

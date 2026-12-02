@@ -135,6 +135,28 @@ public class PluginMain : IBasePlugin
 | 引用 | `is ReplyMessage reply` | `reply.MessageId` |
 | 表情 | `is FaceMessage face` | 表情 id |
 | 平台专属 | `is RawMessage raw` | `raw.Name` + `raw.Payload` |
+| 平台事件 | `is GroupMemberAddMessage add` | `add.GroupOpenId` / `add.MemberOpenId` |
+
+进群、成员变动、加群申请这类事件没有正文，代理会转成 `EventMessage` 的子类型。基类有 `Event`（哪个事件）、`Timestamp`、`EventId`；群事件再加 `GroupOpenId` / `OperatorOpenId`，和成员有关的事件还有 `MemberOpenId`：
+
+```csharp
+private List<BaseMessage> HandleMessage(ProxyMessage message)
+{
+    switch (message.Message)
+    {
+        case GroupMemberAddMessage add:
+            Console.WriteLine($"新人 {add.MemberOpenId} 加入 {add.GroupOpenId}");
+            break;
+        case GroupJoinRequestMessage join when join.JoinRequest is { ApplySource: "invited" }:
+            Console.WriteLine($"被 {join.JoinRequest.InvitedBy} 拉进群");
+            break;
+    }
+
+    return [];
+}
+```
+
+事件一般没有可回复的消息 id，所以这里返回空列表；要发消息得用 `SendHandle`（见[第五章](ch05-events.md)）。加群申请的审批接口在 `JoinRequestInfo.RequestId` 里。
 
 把消息摊成一段文本，方便解析命令：
 

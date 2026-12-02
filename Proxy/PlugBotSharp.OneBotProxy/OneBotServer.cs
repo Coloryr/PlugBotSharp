@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using PlugBotSharp.Core;
+using PlugBotSharp.Api;
 
 namespace PlugBotSharp.OneBotProxy;
 

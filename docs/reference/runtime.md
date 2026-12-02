@@ -7,20 +7,24 @@
 | `Core/` | `PlugBotSharp.Api` | 组件开发用的 API：接口、消息模型、注册器和句柄，**组件只引用它** |
 | `Core/` | `PlugBotSharp.Core` | 宿主核心，实现 Api 定义的接口，跑组件、内嵌管理面板 |
 | `Lib/` | `DemoLib` | 示例运行库（id `demolib`，Type `Lib`），演示 Lib 组件的写法 |
-| `Lib/` | `PlugBotSharp.QQLib` | QQ 平台模型（消息体 / 键盘 / 卡片）和 `BaseMessage` ↔ QQ 消息转换 |
+| `Lib/` | `PlugBotSharp.QQLib` | QQ 平台模型（消息体 / 键盘 / 卡片）、`BaseMessage` 转换和机器人 / 频道 / 身份组 / 权限 / 内容接口 |
 | `Lib/` | `PlugBotSharp.OneBotLib` | OneBot 11 消息段模型和 `BaseMessage` 转换、平台专属消息段 |
+| `Lib/` | `PlugBotSharp.KookLib` | KOOK 报文模型、网关 / 发消息接口和 `BaseMessage` 转换 |
+| `Lib/` | `PlugBotSharp.DiscordLib` | Discord 报文模型、网关 / 发消息接口和 `BaseMessage` 转换 |
 | `Plugin/` | `DemoPlugin` | 示例插件：演示消息事件、各类消息体和面板配置 |
 | `Proxy/` | `ProxyDemo` | 示例代理：演示怎么把外部 http 消息转给插件、再把回复发回去 |
 | `Proxy/` | `PlugBotSharp.QQProxy` | 官方 QQ 通信代理组件，依赖 `qqlib` |
 | `Proxy/` | `PlugBotSharp.OneBotProxy` | OneBot 11 / 12 通信代理组件，依赖 `onebotlib` |
 | `Proxy/` | `PlugBotSharp.GsCoreProxy` | gsuid_core 通信代理组件（id `gscoreproxy`） |
+| `Proxy/` | `PlugBotSharp.KookProxy` | KOOK 通信代理组件（id `kookproxy`），依赖 `kooklib` |
+| `Proxy/` | `PlugBotSharp.DiscordProxy` | Discord 通信代理组件（id `discordproxy`），依赖 `discordlib` |
 | 根目录 | `PlugBotSharp` | 启动入口，运行目录为程序所在目录 |
 | 根目录 | `PlugBotSharp.Web` | Vue 3 + Vite 管理面板 |
 | 根目录 | `PlugBotSharp.Tests` | xUnit 测试 |
 | `build/` | `MetaGen` | 从 `Meta.cs` 生成 `Meta.json` 的工具（可打包成 NuGet） |
 | `build/` | `ComponentPackage.targets` | 组件打包：生成清单并把清单里声明的 dll 打成一个 zip |
 
-许可：`PlugBotSharp`（启动器）、`PlugBotSharp.Core`、`PlugBotSharp.Web`、`PlugBotSharp.Tests` 是 AGPL-3.0-or-later；`PlugBotSharp.Api` 是 MIT；`QQLib` / `OneBotLib` 和三个代理是 Apache-2.0；`DemoPlugin` / `DemoLib` / `ProxyDemo` 是 MIT。
+许可：`PlugBotSharp`（启动器）、`PlugBotSharp.Core`、`PlugBotSharp.Web`、`PlugBotSharp.Tests` 是 AGPL-3.0-or-later；`PlugBotSharp.Api` 是 MIT；`QQLib` / `OneBotLib` / `KookLib` / `DiscordLib` 和五个代理是 Apache-2.0；`DemoPlugin` / `DemoLib` / `ProxyDemo` 是 MIT。
 
 `PlugBotSharp.Core` 内部按职责分目录，命名空间还是 `PlugBotSharp.Core`，组件里的 `using` 不用改：
 

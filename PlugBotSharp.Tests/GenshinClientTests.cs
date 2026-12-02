@@ -3,9 +3,11 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
+using PlugBotSharp.Api;
+using PlugBotSharp.Api.Messages;
 using PlugBotSharp.Core;
+using PlugBotSharp.Core.Components;
 using PlugBotSharp.Core.Http;
-using PlugBotSharp.Core.Messages;
 using PlugBotSharp.GsCoreProxy;
 
 namespace PlugBotSharp.Tests;

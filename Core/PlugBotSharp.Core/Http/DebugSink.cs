@@ -157,6 +157,7 @@ internal static class DebugSink
             ReplyMessage reply => "引用 " + reply.MessageId,
             ListMessage list => string.Join(" | ", list.Messages.Select(Describe)),
             RawMessage raw => "[" + raw.Name + "]",
+            EventMessage evt => "[事件 " + evt.Event + "]",
             _ => "[" + message.Type + "]"
         };
     }

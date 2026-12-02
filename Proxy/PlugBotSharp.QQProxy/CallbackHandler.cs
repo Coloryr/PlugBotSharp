@@ -1,10 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
-using PlugBotSharp.Core;
-using PlugBotSharp.Core.Configs;
-using PlugBotSharp.QQProxy.Crypto;
-using PlugBotSharp.Core.Messages;
+using PlugBotSharp.Api.Configs;
 
 namespace PlugBotSharp.QQProxy;
 
