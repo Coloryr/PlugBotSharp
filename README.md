@@ -25,7 +25,7 @@
 
 ## 组件列表
 
-组件分插件、代理、运行库三类，代码分别在 `Plugin/`、`Proxy/`、`Lib/` 下，构建后各自产出一个 zip，在面板「组件」页上传就能装。目前仓库里有 4 个插件、7 个代理、6 个运行库（含示例组件）。
+组件分插件、代理、运行库三类，代码分别在 `Plugin/`、`Proxy/`、`Lib/` 下，构建后各自产出一个 zip，在面板「组件」页上传就能装。目前仓库里有 6 个插件、7 个代理、6 个运行库（含示例组件）。
 
 组件的 `id` 是它在面板、接口和事件里的唯一名字：接口是 `/api/{id}`，自定义事件是 `[id]事件名`，同一个 id 不能重复。
 
@@ -34,8 +34,10 @@
 | 组件 | id | 说明 |
 | --- | --- | --- |
 | [DemoPlugin](Plugin/DemoPlugin) | `demo` | 示例插件：文本、markdown、内嵌键盘、卡片、引用、自定义事件、发送拦截 |
+| [McmodPlugin](Plugin/McmodPlugin) | `mcmod` | MC百科模组搜索：按关键词查模组，返回 mcmod.cn 条目链接，支持版本 / 加载器筛选 |
 | [McPingPlugin](Plugin/McPingPlugin) | `mcping` | Minecraft 服务器状态查询：Java / 基岩版 ping、SRV、MOTD 渲染成图片 |
 | [QaPlugin](Plugin/QaPlugin) | `qa` | 问答组件：文本 / 图片问答 + 按钮矩阵，按钮可发指令 / 打开网页，可设点击权限 |
+| [QuotaPlugin](Plugin/QuotaPlugin) | `quota` | 查询本群今天的主动消息额度（QQ 群，读 QQ 代理的 quota.json） |
 | [SystemInfoPlugin](Plugin/SystemInfoPlugin) | `sysinfo` | 系统信息查询：CPU、内存、磁盘、网络、进程、开机时间；回复模板可配，子命令可单独设权限 |
 
 ### 代理
