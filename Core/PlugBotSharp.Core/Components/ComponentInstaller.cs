@@ -6,6 +6,13 @@ using PlugBotSharp.Core.Nuget;
 namespace PlugBotSharp.Core.Components;
 
 /// <summary>
+/// 覆盖安装时被卸载、需要重新加载的依赖组件
+/// </summary>
+/// <param name="Id">组件 id</param>
+/// <param name="Enabled">覆盖前是否启用</param>
+internal sealed record DependentComponent(string Id, bool Enabled);
+
+/// <summary>
 /// 组件安装与删除，安装包为包含 Meta.json 和 dll 的 zip
 /// </summary>
 internal static class ComponentInstaller
@@ -20,7 +27,15 @@ internal static class ComponentInstaller
     /// </summary>
     public static bool TryInstallZip(Stream stream, out MetaObj? meta, out string error)
     {
-        return TryInstallZip(stream, false, out meta, out error, out _);
+        return TryInstallZip(stream, false, out meta, out error, out _, out _);
+    }
+
+    /// <summary>
+    /// 从 zip 流安装组件，安装完成后不会自动加载
+    /// </summary>
+    public static bool TryInstallZip(Stream stream, bool overwrite, out MetaObj? meta, out string error, out bool exists)
+    {
+        return TryInstallZip(stream, overwrite, out meta, out error, out exists, out _);
     }
 
     /// <summary>
@@ -31,12 +46,15 @@ internal static class ComponentInstaller
     /// <param name="meta">安装后的组件元数据</param>
     /// <param name="error">失败原因</param>
     /// <param name="exists">组件已存在且没有覆盖</param>
+    /// <param name="restart">覆盖后被卸载、需要重新加载的依赖组件</param>
     /// <returns>是否安装成功</returns>
-    public static bool TryInstallZip(Stream stream, bool overwrite, out MetaObj? meta, out string error, out bool exists)
+    public static bool TryInstallZip(Stream stream, bool overwrite, out MetaObj? meta, out string error, out bool exists,
+        out List<DependentComponent> restart)
     {
         meta = null;
         error = "";
         exists = false;
+        restart = [];
 
         var zipFile = Path.Combine(Path.GetTempPath(), "pbs-" + Guid.NewGuid().ToString("N") + ".zip");
 
@@ -96,7 +114,7 @@ internal static class ComponentInstaller
 
                     ExtractEntry(item, staging, relative);
                 }
-            }, out error, out exists);
+            }, out error, out exists, out restart);
         }
         catch (Exception e)
         {
@@ -115,7 +133,15 @@ internal static class ComponentInstaller
     /// </summary>
     public static bool TryInstallFolder(string source, out MetaObj? meta, out string error)
     {
-        return TryInstallFolder(source, false, out meta, out error, out _);
+        return TryInstallFolder(source, false, out meta, out error, out _, out _);
+    }
+
+    /// <summary>
+    /// 从本地目录安装组件，目录内需要有 Meta.json
+    /// </summary>
+    public static bool TryInstallFolder(string source, bool overwrite, out MetaObj? meta, out string error, out bool exists)
+    {
+        return TryInstallFolder(source, overwrite, out meta, out error, out exists, out _);
     }
 
     /// <summary>
@@ -126,12 +152,15 @@ internal static class ComponentInstaller
     /// <param name="meta">安装后的组件元数据</param>
     /// <param name="error">失败原因</param>
     /// <param name="exists">组件已存在且没有覆盖</param>
+    /// <param name="restart">覆盖后被卸载、需要重新加载的依赖组件</param>
     /// <returns>是否安装成功</returns>
-    public static bool TryInstallFolder(string source, bool overwrite, out MetaObj? meta, out string error, out bool exists)
+    public static bool TryInstallFolder(string source, bool overwrite, out MetaObj? meta, out string error, out bool exists,
+        out List<DependentComponent> restart)
     {
         meta = null;
         error = "";
         exists = false;
+        restart = [];
 
         if (!Directory.Exists(source))
         {
@@ -161,7 +190,7 @@ internal static class ComponentInstaller
             return false;
         }
 
-        return Install(meta, overwrite, staging => CopyFolder(source, staging), out error, out exists);
+        return Install(meta, overwrite, staging => CopyFolder(source, staging), out error, out exists, out restart);
     }
 
     /// <summary>
@@ -219,10 +248,13 @@ internal static class ComponentInstaller
     /// <param name="write">把内容写进临时目录</param>
     /// <param name="error">失败原因</param>
     /// <param name="exists">是否因为已存在而没安装</param>
-    private static bool Install(MetaObj meta, bool overwrite, Action<string> write, out string error, out bool exists)
+    /// <param name="restart">覆盖后被卸载、需要重新加载的依赖组件</param>
+    private static bool Install(MetaObj meta, bool overwrite, Action<string> write, out string error, out bool exists,
+        out List<DependentComponent> restart)
     {
         error = "";
         exists = false;
+        restart = [];
 
         var id = meta.Id;
         var target = Path.Combine(BotManager.ComponentsPath, id);
@@ -245,16 +277,15 @@ internal static class ComponentInstaller
                 return false;
             }
 
-            if (ComponentManager.HasDependents(id))
-            {
-                error = BotLang.GetLang(BotLangKey.ComponentInstallHasDependents, id);
-
-                return false;
-            }
+            // 先记下依赖它的组件，卸载后由宿主按顺序重新加载
+            restart = ComponentManager.GetLoadedDependents(id)
+                .Select(x => new DependentComponent(x, StateManager.IsComponentEnabled(x)))
+                .ToList();
 
             if (!ComponentManager.UnloadComponent(id))
             {
                 error = BotLang.GetLang(BotLangKey.ComponentInstallUnloadFail, id);
+                restart = [];
 
                 return false;
             }

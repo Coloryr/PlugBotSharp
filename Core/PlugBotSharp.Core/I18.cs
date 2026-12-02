@@ -89,7 +89,6 @@ internal enum BotLangKey
     ComponentInstallInUse,
     ComponentInstallExists,
     ComponentInstallRunning,
-    ComponentInstallHasDependents,
     ComponentInstallUnloadFail,
     ComponentInstallDepMissing,
     ComponentInstallDepVersion,
@@ -355,8 +354,6 @@ internal static class BotLang
                 return "组件 {0} 已经安装，是否覆盖安装？";
             case BotLangKey.ComponentInstallRunning:
                 return "组件 {0} 正在运行，是否卸载后覆盖安装？";
-            case BotLangKey.ComponentInstallHasDependents:
-                return "组件 {0} 还有组件依赖它，请先卸载依赖组件";
             case BotLangKey.ComponentInstallUnloadFail:
                 return "组件 {0} 卸载失败，无法覆盖安装";
             case BotLangKey.ComponentInstallDepMissing:
@@ -694,8 +691,6 @@ internal static class BotLang
                 return "Component {0} is already installed. Overwrite it?";
             case BotLangKey.ComponentInstallRunning:
                 return "Component {0} is running. Unload and overwrite it?";
-            case BotLangKey.ComponentInstallHasDependents:
-                return "Component {0} is required by other components, unload them first";
             case BotLangKey.ComponentInstallUnloadFail:
                 return "Component {0} unload failed, cannot overwrite";
             case BotLangKey.ComponentInstallDepMissing:

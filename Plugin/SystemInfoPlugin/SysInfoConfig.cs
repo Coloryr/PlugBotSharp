@@ -141,6 +141,16 @@ public sealed class SysInfoConfig
     public Dictionary<string, string> Variables { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// 管理员发送者 id：权限选 admin 的主题只有这些人能用
+    /// </summary>
+    public List<string> Admins { get; set; } = [];
+
+    /// <summary>
+    /// 各子命令的权限，键是 full / cpu / memory / disk / network / os / bot
+    /// </summary>
+    public Dictionary<string, SysInfoAccess> Access { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// 完整报告模板
     /// </summary>
     public string Template { get; set; } = DefaultTemplate;
@@ -174,6 +184,79 @@ public sealed class SysInfoConfig
     /// 进程 / 宿主模板
     /// </summary>
     public string BotTemplate { get; set; } = DefaultBotTemplate;
+
+    /// <summary>
+    /// 取某个主题的模板，键是 full / cpu / memory / disk / network / os / bot
+    /// </summary>
+    /// <param name="key">主题键</param>
+    /// <returns>模板</returns>
+    public string TemplateOf(string key)
+    {
+        return key switch
+        {
+            "cpu" => CpuTemplate,
+            "memory" => MemTemplate,
+            "disk" => DiskTemplate,
+            "network" => NetTemplate,
+            "os" => OsTemplate,
+            "bot" => BotTemplate,
+            _ => Template
+        };
+    }
+
+    /// <summary>
+    /// 取某个主题的默认模板
+    /// </summary>
+    /// <param name="key">主题键</param>
+    /// <returns>默认模板</returns>
+    public string DefaultTemplateOf(string key)
+    {
+        return key switch
+        {
+            "cpu" => DefaultCpuTemplate,
+            "memory" => DefaultMemTemplate,
+            "disk" => DefaultDiskTemplate,
+            "network" => DefaultNetTemplate,
+            "os" => DefaultOsTemplate,
+            "bot" => DefaultBotTemplate,
+            _ => DefaultTemplate
+        };
+    }
+
+    /// <summary>
+    /// 设置某个主题的模板，未知键忽略
+    /// </summary>
+    /// <param name="key">主题键</param>
+    /// <param name="value">模板</param>
+    public void SetTemplate(string key, string? value)
+    {
+        var text = value ?? "";
+
+        switch (key)
+        {
+            case "cpu":
+                CpuTemplate = text;
+                break;
+            case "memory":
+                MemTemplate = text;
+                break;
+            case "disk":
+                DiskTemplate = text;
+                break;
+            case "network":
+                NetTemplate = text;
+                break;
+            case "os":
+                OsTemplate = text;
+                break;
+            case "bot":
+                BotTemplate = text;
+                break;
+            case "full":
+                Template = text;
+                break;
+        }
+    }
 
     /// <summary>
     /// 修掉不合理的值，配置文件被手改坏了也能跑
@@ -212,6 +295,32 @@ public sealed class SysInfoConfig
         }
 
         Variables = variables;
+        Admins = CleanIds(Admins);
+
+        var access = new Dictionary<string, SysInfoAccess>(StringComparer.Ordinal);
+
+        var sourceAccess = Access ?? new Dictionary<string, SysInfoAccess>(StringComparer.Ordinal);
+
+        foreach (var (key, _) in SysInfoTopics.List)
+        {
+            sourceAccess.TryGetValue(key, out var item);
+
+            var permission = (item?.Permission ?? SysInfoPermissions.All).Trim().ToLowerInvariant();
+
+            // 配置写坏了就当作关闭，避免一个笔误把受限主题放开
+            if (!SysInfoPermissions.IsValid(permission))
+            {
+                permission = SysInfoPermissions.Off;
+            }
+
+            access[key] = new SysInfoAccess
+            {
+                Permission = permission,
+                Users = CleanIds(item?.Users)
+            };
+        }
+
+        Access = access;
 
         Template = KeepOrFallback(Template, DefaultTemplate);
         CpuTemplate = KeepOrFallback(CpuTemplate, DefaultCpuTemplate);
@@ -277,65 +386,40 @@ public sealed class SysInfoConfig
                 Key = "Variables",
                 Value = new Dictionary<string, string>(Variables),
                 Default = new Dictionary<string, string>(),
-                Description = "自定义变量：左边是模板里的变量名，右边是值；会覆盖同名内置变量，比如 owner = 管理员"
-            },
-            ["Template"] = new ConfigStringMap
-            {
-                Key = "Template",
-                Value = Template,
-                Default = DefaultTemplate,
-                MaxLength = 0,
-                Description = "完整报告模板（命令不带主题时用），用 {变量} 取值，用 {{ 和 }} 输出花括号"
-            },
-            ["CpuTemplate"] = new ConfigStringMap
-            {
-                Key = "CpuTemplate",
-                Value = CpuTemplate,
-                Default = DefaultCpuTemplate,
-                MaxLength = 0,
-                Description = "CPU 模板（cpu 主题）"
-            },
-            ["MemTemplate"] = new ConfigStringMap
-            {
-                Key = "MemTemplate",
-                Value = MemTemplate,
-                Default = DefaultMemTemplate,
-                MaxLength = 0,
-                Description = "内存模板（mem 主题）"
-            },
-            ["DiskTemplate"] = new ConfigStringMap
-            {
-                Key = "DiskTemplate",
-                Value = DiskTemplate,
-                Default = DefaultDiskTemplate,
-                MaxLength = 0,
-                Description = "磁盘模板（disk 主题）"
-            },
-            ["NetTemplate"] = new ConfigStringMap
-            {
-                Key = "NetTemplate",
-                Value = NetTemplate,
-                Default = DefaultNetTemplate,
-                MaxLength = 0,
-                Description = "网络模板（net 主题）"
-            },
-            ["OsTemplate"] = new ConfigStringMap
-            {
-                Key = "OsTemplate",
-                Value = OsTemplate,
-                Default = DefaultOsTemplate,
-                MaxLength = 0,
-                Description = "系统模板（os 主题）"
-            },
-            ["BotTemplate"] = new ConfigStringMap
-            {
-                Key = "BotTemplate",
-                Value = BotTemplate,
-                Default = DefaultBotTemplate,
-                MaxLength = 0,
-                Description = "进程 / 宿主模板（bot 主题）"
+                Description = "自定义变量：左边是模板里的变量名，右边是值；会覆盖同名内置变量，比如 owner = 管理员。回复模板和子命令权限在组件设置的「回复模板」「子命令权限」标签里编辑"
             }
         };
+    }
+
+    /// <summary>
+    /// 取某个主题的权限，没有配置时返回默认值（所有人）
+    /// </summary>
+    /// <param name="key">主题键</param>
+    /// <returns>权限</returns>
+    public SysInfoAccess AccessOf(string key)
+    {
+        return Access is not null && Access.TryGetValue(key, out var item) ? item : new SysInfoAccess();
+    }
+
+    /// <summary>
+    /// 去掉空 id、去重，保持原顺序
+    /// </summary>
+    private static List<string> CleanIds(IEnumerable<string>? source)
+    {
+        var result = new List<string>();
+        var used = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var item in source ?? [])
+        {
+            var value = (item ?? "").Trim();
+
+            if (value.Length > 0 && used.Add(value))
+            {
+                result.Add(value);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using PlugBotSharp.Api.Configs;
 using PlugBotSharp.Api.Messages;
 using PlugBotSharp.Core;
@@ -169,13 +170,17 @@ public class SystemInfoPluginTests : ComponentTestBase
     {
         var plugin = CreatePlugin(map =>
         {
-            ((ConfigStringMap)map["Template"]).Value = "你好 {owner}（{machine}）CPU {cpu_usage_text}";
             ((ConfigKvMap)map["Variables"]).Value["owner"] = "管理员";
             ((ConfigKvMap)map["Variables"]).Value["machine"] = "自定义主机";
         });
 
         try
         {
+            Assert.True(plugin.SaveTemplates(new Dictionary<string, string>
+            {
+                ["full"] = "你好 {owner}（{machine}）CPU {cpu_usage_text}"
+            }).Ok);
+
             var text = Assert.IsType<TextMessage>(Assert.Single(Send(plugin, "/sysinfo"))).Text;
 
             Assert.StartsWith("你好 管理员（自定义主机）CPU ", text);
@@ -189,11 +194,15 @@ public class SystemInfoPluginTests : ComponentTestBase
     [Fact]
     public void Plugin_uses_the_topic_template()
     {
-        var plugin = CreatePlugin(map =>
-            ((ConfigStringMap)map["CpuTemplate"]).Value = "CPU 有 {cpu_count} 个线程");
+        var plugin = CreatePlugin();
 
         try
         {
+            Assert.True(plugin.SaveTemplates(new Dictionary<string, string>
+            {
+                ["cpu"] = "CPU 有 {cpu_count} 个线程"
+            }).Ok);
+
             var text = Assert.IsType<TextMessage>(Assert.Single(Send(plugin, "/sysinfo cpu"))).Text;
 
             Assert.Equal($"CPU 有 {Environment.ProcessorCount} 个线程", text);
@@ -228,11 +237,12 @@ public class SystemInfoPluginTests : ComponentTestBase
 
         try
         {
-            var text = Assert.IsType<TextMessage>(Assert.Single(Send(plugin, "/sysinfo help"))).Text;
+            var text = Assert.IsType<TextMessage>(Assert.Single(Send(plugin, "/sysinfo help", sender: "u9"))).Text;
 
             Assert.Contains("主题", text);
             Assert.Contains("cpu_usage_text", text);
             Assert.Contains("mem_percent_text", text);
+            Assert.Contains("你的 id：u9", text);
         }
         finally
         {
@@ -303,9 +313,9 @@ public class SystemInfoPluginTests : ComponentTestBase
 
         var map = first.ConfigMap();
 
-        ((ConfigStringMap)map["Template"]).Value = "自定义 {machine}";
         ((ConfigKvMap)map["Variables"]).Value["owner"] = "管理员";
         first.UpdateMap(map);
+        Assert.True(first.SaveTemplates(new Dictionary<string, string> { ["full"] = "自定义 {machine}" }).Ok);
 
         Assert.True(File.Exists(first.ConfigFile));
 
@@ -313,8 +323,8 @@ public class SystemInfoPluginTests : ComponentTestBase
 
         Assert.True(second.Init(directory));
 
-        Assert.Equal("自定义 {machine}", Assert.IsType<ConfigStringMap>(second.ConfigMap()["Template"]).Value);
-        Assert.Equal("管理员", Assert.IsType<ConfigKvMap>(second.ConfigMap()["Variables"]).Value["owner"]);
+        Assert.Equal("自定义 {machine}", second.Config.Template);
+        Assert.Equal("管理员", second.Config.Variables["owner"]);
     }
 
     [Fact]
@@ -341,6 +351,134 @@ public class SystemInfoPluginTests : ComponentTestBase
         }
     }
 
+
+    [Fact]
+    public void Plugin_declares_panel_views()
+    {
+        var plugin = new SystemInfoPlugin.PluginMain();
+
+        var views = plugin.GetPanelView();
+
+        Assert.Equal(2, views.Count);
+        Assert.Equal("回复模板", views[0].Title);
+        Assert.Equal("子命令权限", views[1].Title);
+    }
+
+    [Fact]
+    public void Subcommand_permissions_are_enforced()
+    {
+        var plugin = CreatePlugin();
+
+        try
+        {
+            var result = plugin.SaveAccess(["admin1"], new Dictionary<string, SysInfoAccess>
+            {
+                ["cpu"] = new() { Permission = SysInfoPermissions.Users, Users = ["user1"] },
+                ["memory"] = new() { Permission = SysInfoPermissions.Admin },
+                ["os"] = new() { Permission = SysInfoPermissions.Off }
+            });
+
+            Assert.True(result.Ok, result.Message);
+            Assert.Contains("没有权限", Text(plugin, "/sysinfo cpu", "user2"));
+            Assert.NotEmpty(Send(plugin, "/sysinfo cpu", sender: "user1"));
+            Assert.Contains("没有权限", Text(plugin, "/sysinfo mem", "user2"));
+            Assert.NotEmpty(Send(plugin, "/sysinfo mem", sender: "admin1"));
+            Assert.Contains("已关闭", Text(plugin, "/sysinfo os", "admin1"));
+            Assert.NotEmpty(Send(plugin, "/sysinfo", sender: "user2"));
+            Assert.NotEmpty(Send(plugin, "/sysinfo", sender: "admin1"));
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
+    public async Task Templates_panel_loads_and_saves()
+    {
+        var plugin = CreatePlugin();
+
+        try
+        {
+            var load = await plugin.InvokePanelAction("templates", new JsonObject { ["action"] = "load" });
+
+            Assert.True(load.Ok);
+
+            var data = Assert.IsType<JsonObject>(load.Data);
+            var templates = Assert.IsType<JsonObject>(data["templates"]);
+            var defaults = Assert.IsType<JsonObject>(data["defaults"]);
+
+            Assert.NotNull(templates["full"]);
+            Assert.NotNull(defaults["cpu"]);
+
+            var save = await plugin.InvokePanelAction("templates", new JsonObject
+            {
+                ["action"] = "save",
+                ["templates"] = new JsonObject { ["full"] = "面板 {machine}" }
+            });
+
+            Assert.True(save.Ok);
+            Assert.StartsWith("面板 ", Text(plugin, "/sysinfo"));
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
+    public async Task Access_panel_validates_and_saves()
+    {
+        var plugin = CreatePlugin();
+
+        try
+        {
+            var bad = await plugin.InvokePanelAction("access", new JsonObject
+            {
+                ["action"] = "save",
+                ["admins"] = new JsonArray(),
+                ["topics"] = new JsonArray(new JsonObject
+                {
+                    ["key"] = "cpu",
+                    ["permission"] = "users",
+                    ["users"] = new JsonArray()
+                })
+            });
+
+            Assert.False(bad.Ok);
+            Assert.Contains("没有填", bad.Message);
+
+            var good = await plugin.InvokePanelAction("access", new JsonObject
+            {
+                ["action"] = "save",
+                ["admins"] = new JsonArray(JsonValue.Create("admin1")),
+                ["topics"] = new JsonArray(
+                    new JsonObject
+                    {
+                        ["key"] = "cpu",
+                        ["permission"] = "admin",
+                        ["users"] = new JsonArray()
+                    },
+                    new JsonObject
+                    {
+                        ["key"] = "memory",
+                        ["permission"] = "users",
+                        ["users"] = new JsonArray(JsonValue.Create("user1"))
+                    })
+            });
+
+            Assert.True(good.Ok);
+            Assert.Contains("没有权限", Text(plugin, "/sysinfo cpu", "user1"));
+            Assert.NotEmpty(Send(plugin, "/sysinfo cpu", sender: "admin1"));
+            Assert.NotEmpty(Send(plugin, "/sysinfo mem", sender: "user1"));
+            Assert.Contains("没有权限", Text(plugin, "/sysinfo mem", "user2"));
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
     /// <summary>
     /// 建一个用临时目录的插件，默认关掉冷却方便连续测试
     /// </summary>
@@ -359,6 +497,14 @@ public class SystemInfoPluginTests : ComponentTestBase
         Assert.True(plugin.Enable());
 
         return plugin;
+    }
+
+    /// <summary>
+    /// 发一条消息，断言回了一条文本并返回内容
+    /// </summary>
+    private static string Text(SystemInfoPlugin.PluginMain plugin, string text, string sender = "tester")
+    {
+        return Assert.IsType<TextMessage>(Assert.Single(Send(plugin, text, sender))).Text;
     }
 
     /// <summary>

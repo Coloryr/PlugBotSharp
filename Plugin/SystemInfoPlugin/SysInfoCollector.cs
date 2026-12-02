@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using PlugBotSharp.Api;
 
 namespace SystemInfoPlugin;
@@ -67,11 +68,11 @@ public sealed class SysInfoCollector
             uptime = TimeSpan.Zero;
         }
 
-        values["os"] = string.IsNullOrWhiteSpace(System.Runtime.InteropServices.RuntimeInformation.OSDescription)
+        values["os"] = string.IsNullOrWhiteSpace(RuntimeInformation.OSDescription)
             ? "未知"
-            : System.Runtime.InteropServices.RuntimeInformation.OSDescription.Trim();
+            : RuntimeInformation.OSDescription.Trim();
         values["os_version"] = Environment.OSVersion.VersionString;
-        values["os_arch"] = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant();
+        values["os_arch"] = RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant();
         values["machine"] = Environment.MachineName;
         values["user"] = Environment.UserName;
         values["now"] = now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
@@ -83,7 +84,7 @@ public sealed class SysInfoCollector
         values["uptime_days"] = Math.Round(uptime.TotalDays, 2);
         values["uptime_hours"] = Math.Round(uptime.TotalHours, 2);
         values["uptime_minutes"] = Math.Round(uptime.TotalMinutes, 1);
-        values["dotnet"] = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription;
+        values["dotnet"] = RuntimeInformation.FrameworkDescription;
         values["dotnet_version"] = Environment.Version.ToString();
         values["culture"] = CultureInfo.CurrentCulture.Name;
     }

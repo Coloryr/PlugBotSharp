@@ -14,14 +14,67 @@
 
 | 平台 | 组件 | 适合场景 |
 | --- | --- | --- |
-| QQ 机器人（官方） | `QQProxy` | QQ 群 / 单聊机器人，支持 WebHook、自建 HTTP、WebSocket 三种收消息方式 |
-| OneBot 11 / 12 | `OneBotProxy` | 接 NapCat、Lagrange 等 OneBot 实现，作为客户端或服务端 |
-| KOOK | `KookProxy` | KOOK 频道 / 私聊机器人 |
-| Discord | `DiscordProxy` | Discord 服务器 / 私信机器人 |
-| gsuid_core | `GsCoreProxy` | 把原神、星铁等 gsuid_core 插件接到任意聊天平台 |
-| GitHub | `GitHubProxy` | 收仓库 webhook（push、issue、PR、评论），可自动回评论 |
+| QQ 机器人（官方） | [`QQProxy`](Proxy/PlugBotSharp.QQProxy) | QQ 群 / 单聊机器人，支持 WebHook、自建 HTTP、WebSocket 三种收消息方式 |
+| OneBot 11 / 12 | [`OneBotProxy`](Proxy/PlugBotSharp.OneBotProxy) | 接 NapCat、Lagrange 等 OneBot 实现，作为客户端或服务端 |
+| KOOK | [`KookProxy`](Proxy/PlugBotSharp.KookProxy) | KOOK 频道 / 私聊机器人 |
+| Discord | [`DiscordProxy`](Proxy/PlugBotSharp.DiscordProxy) | Discord 服务器 / 私信机器人 |
+| gsuid_core | [`GsCoreProxy`](Proxy/PlugBotSharp.GsCoreProxy) | 把原神、星铁等 gsuid_core 插件接到任意聊天平台 |
+| GitHub | [`GitHubProxy`](Proxy/PlugBotSharp.GitHubProxy) | 收仓库 webhook（push、issue、PR、评论），可自动回评论 |
 
-同一个进程里可以同时开多个平台的多个实例，插件收到的是同一套消息模型。
+同一个进程里可以同时开多个平台的多个实例，插件收到的是同一套消息模型。完整的组件清单和目录见下面的[组件列表](#组件列表)。
+
+## 组件列表
+
+组件分插件、代理、运行库三类，代码分别在 `Plugin/`、`Proxy/`、`Lib/` 下，构建后各自产出一个 zip，在面板「组件」页上传就能装。目前仓库里有 4 个插件、7 个代理、6 个运行库（含示例组件）。
+
+组件的 `id` 是它在面板、接口和事件里的唯一名字：接口是 `/api/{id}`，自定义事件是 `[id]事件名`，同一个 id 不能重复。
+
+### 插件
+
+| 组件 | id | 说明 |
+| --- | --- | --- |
+| [DemoPlugin](Plugin/DemoPlugin) | `demo` | 示例插件：文本、markdown、内嵌键盘、卡片、引用、自定义事件、发送拦截 |
+| [McPingPlugin](Plugin/McPingPlugin) | `mcping` | Minecraft 服务器状态查询：Java / 基岩版 ping、SRV、MOTD 渲染成图片 |
+| [QaPlugin](Plugin/QaPlugin) | `qa` | 问答组件：文本 / 图片问答 + 按钮矩阵，按钮可发指令 / 打开网页，可设点击权限 |
+| [SystemInfoPlugin](Plugin/SystemInfoPlugin) | `sysinfo` | 系统信息查询：CPU、内存、磁盘、网络、进程、开机时间；回复模板可配，子命令可单独设权限 |
+
+### 代理
+
+| 组件 | id | 说明 |
+| --- | --- | --- |
+| [QQProxy](Proxy/PlugBotSharp.QQProxy) | `qqproxy` | 官Q机器人，支持 WebHook、自建 HTTP、WebSocket |
+| [OneBotProxy](Proxy/PlugBotSharp.OneBotProxy) | `onebotproxy` | OneBot 11 / 12，可以当客户端也可以当服务端 |
+| [KookProxy](Proxy/PlugBotSharp.KookProxy) | `kookproxy` | KOOK 频道 / 私聊 |
+| [DiscordProxy](Proxy/PlugBotSharp.DiscordProxy) | `discordproxy` | Discord 服务器 / 私信 |
+| [GsCoreProxy](Proxy/PlugBotSharp.GsCoreProxy) | `gscoreproxy` | 接 gsuid_core，把原神 / 星铁插件接到任意聊天平台 |
+| [GitHubProxy](Proxy/PlugBotSharp.GitHubProxy) | `githubproxy` | 收 GitHub webhook，可自动回评论 |
+| [ProxyDemo](Proxy/ProxyDemo) | `proxydemo` | 示例代理，演示怎么把外部消息转给插件 |
+
+### 运行库
+
+| 组件 | id | 说明 |
+| --- | --- | --- |
+| [QQLib](Lib/PlugBotSharp.QQLib) | `qqlib` | QQ 机器人平台模型、键盘和卡片、消息转换、接口封装 |
+| [OneBotLib](Lib/PlugBotSharp.OneBotLib) | `onebotlib` | OneBot 消息段模型和 BaseMessage 转换 |
+| [KookLib](Lib/PlugBotSharp.KookLib) | `kooklib` | KOOK 平台模型和接口 |
+| [DiscordLib](Lib/PlugBotSharp.DiscordLib) | `discordlib` | Discord 平台模型和接口 |
+| [GitHubLib](Lib/PlugBotSharp.GitHubLib) | `githublib` | GitHub webhook 模型、验签和评论接口 |
+| [DemoLib](Lib/DemoLib) | `demolib` | 示例运行库，演示 Lib 组件的写法 |
+
+运行库是给插件 / 代理提供类型的，一般不用手动装：装组件时宿主会按 `Meta.json` 里的 `Deps` 检查依赖，缺哪个会在组件页提示。
+
+### 组件包在哪
+
+`dotnet build PlugBotSharp.slnx` 之后，每个组件的 zip 在自己的 `bin/<配置>/net10.0/` 下：
+
+```bash
+# 问答组件
+Plugin/QaPlugin/bin/Debug/net10.0/QaPlugin.zip
+# QQ 代理
+Proxy/PlugBotSharp.QQProxy/bin/Debug/net10.0/PlugBotSharp.QQProxy.zip
+```
+
+把 zip 传到面板「组件」页，加载、启用即可。插件 / 代理的用法和配置写在各自目录的 `README.md` 里（还没有的看 [docs/reference](docs/reference) 的参考手册）。
 
 ## 运行要求
 

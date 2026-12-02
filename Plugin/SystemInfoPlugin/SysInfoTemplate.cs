@@ -6,7 +6,7 @@ namespace SystemInfoPlugin;
 /// <summary>
 /// 回复模板：把模板里的 {变量} 换成采集到的值，{变量:格式} 可以格式化数字
 /// </summary>
-public static partial class SysInfoTemplate
+public static class SysInfoTemplate
 {
     /// <summary>
     /// {{ 和 }} 是转义，{name} 取值，{name:format} 带格式

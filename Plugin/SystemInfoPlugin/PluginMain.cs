@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using NLog;
 using PlugBotSharp.Api;
 using PlugBotSharp.Api.Configs;
@@ -12,7 +13,7 @@ namespace SystemInfoPlugin;
 /// 系统信息插件：/sysinfo 回完整报告，/sysinfo cpu|mem|disk|net|os|bot 回单块，
 /// 回复内容全部来自可配置的模板，模板里用 {变量} 取值
 /// </summary>
-public class PluginMain : IBasePlugin
+public class PluginMain : IBasePlugin, IPanelView
 {
     private static readonly Logger Log = LogManager.GetLogger("SysInfo");
 
@@ -62,7 +63,7 @@ public class PluginMain : IBasePlugin
     public string ConfigFile => string.IsNullOrEmpty(_path) ? "" : Path.Combine(_path, "Config.json");
 
     /// <summary>
-    /// 当前配置，测试用
+    /// 当前配置，面板用
     /// </summary>
     internal SysInfoConfig Config => _config;
 
@@ -241,6 +242,21 @@ public class PluginMain : IBasePlugin
     }
 
     /// <summary>
+    /// 两个自定义面板：回复模板用多行文本框编辑，子命令权限按主题配置
+    /// </summary>
+    /// <returns>面板视图</returns>
+    public List<PanelView> GetPanelView()
+    {
+        return [SysInfoPanels.TemplatesView(), SysInfoPanels.AccessView()];
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelResult> InvokePanelAction(string key, JsonNode? argument = null)
+    {
+        return SysInfoPanels.Invoke(this, key, argument);
+    }
+
+    /// <summary>
     /// 处理一条消息，返回要回复的消息；测试里直接调这个
     /// </summary>
     /// <param name="message">收到的消息</param>
@@ -273,12 +289,21 @@ public class PluginMain : IBasePlugin
 
         if (command.Topic == SysInfoTopic.Help)
         {
-            return [BuildText(SysInfoHelp.Build(_config.Heads, _config.Variables))];
+            return [BuildText(SysInfoHelp.Build(_config.Heads, _config.Variables, message.Sender))];
         }
 
         if (IsCoolingDown(message, out var remaining))
         {
             return [BuildText($"查询太频繁了，{remaining} 秒后再试")];
+        }
+
+        var denied = CheckAccess(command.Topic, message);
+
+        if (denied is not null)
+        {
+            Log.Debug($"用户 {message.Sender} 被拒绝访问主题 {TopicName(command.Topic)}：{denied}");
+
+            return [BuildText(denied)];
         }
 
         var values = GetValues();
@@ -291,6 +316,109 @@ public class PluginMain : IBasePlugin
         Log.Debug($"系统信息查询：{topic}");
 
         return [BuildText(reply)];
+    }
+
+    /// <summary>
+    /// 保存模板面板提交的内容，空模板回退默认值
+    /// </summary>
+    internal (bool Ok, string Message) SaveTemplates(IReadOnlyDictionary<string, string> templates)
+    {
+        foreach (var (key, _) in SysInfoTopics.List)
+        {
+            if (!templates.TryGetValue(key, out var text))
+            {
+                continue;
+            }
+
+            _config.SetTemplate(key, string.IsNullOrWhiteSpace(text) ? _config.DefaultTemplateOf(key) : text);
+        }
+
+        _config.Normalize();
+        SaveConfig();
+        ResetCache();
+
+        return (true, "模板已保存");
+    }
+
+    /// <summary>
+    /// 保存权限面板提交的内容
+    /// </summary>
+    internal (bool Ok, string Message) SaveAccess(IReadOnlyList<string> admins,
+        IReadOnlyDictionary<string, SysInfoAccess> access)
+    {
+        var next = new Dictionary<string, SysInfoAccess>(_config.Access, StringComparer.Ordinal);
+
+        foreach (var (key, item) in access)
+        {
+            if (!SysInfoTopics.IsTopic(key))
+            {
+                continue;
+            }
+
+            var permission = (item.Permission ?? "").Trim().ToLowerInvariant();
+
+            if (!SysInfoPermissions.IsValid(permission))
+            {
+                return (false, $"「{SysInfoTopics.LabelOf(key)}」的权限值不对：{item.Permission}");
+            }
+
+            var users = (item.Users ?? [])
+                .Select(user => (user ?? "").Trim())
+                .Where(user => user.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            if (permission == SysInfoPermissions.Users && users.Count == 0)
+            {
+                return (false, $"「{SysInfoTopics.LabelOf(key)}」选了指定用户，但没有填用户 id");
+            }
+
+            next[key] = new SysInfoAccess { Permission = permission, Users = users };
+        }
+
+        _config.Access = next;
+        _config.Admins = (admins ?? [])
+            .Select(id => (id ?? "").Trim())
+            .Where(id => id.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        _config.Normalize();
+        SaveConfig();
+
+        var hasAdminOnly = _config.Access.Values.Any(item => item.Permission == SysInfoPermissions.Admin);
+
+        return (true, hasAdminOnly && _config.Admins.Count == 0
+            ? "权限已保存；管理员列表为空，「管理员」权限的主题目前没有人能用"
+            : "权限已保存");
+    }
+
+    /// <summary>
+    /// 检查主题权限，返回 null 表示通过，否则是要回的提示
+    /// </summary>
+    private string? CheckAccess(SysInfoTopic topic, ProxyMessage message)
+    {
+        var key = SysInfoTopics.KeyOf(topic);
+
+        _config.Access.TryGetValue(key, out var access);
+
+        var permission = access?.Permission ?? SysInfoPermissions.All;
+
+        return permission switch
+        {
+            SysInfoPermissions.Off => "这个主题已关闭",
+            SysInfoPermissions.Admin => IsListed(_config.Admins, message.Sender) ? null : "没有权限使用这个主题",
+            SysInfoPermissions.Users => IsListed(access?.Users, message.Sender) ? null : "没有权限使用这个主题",
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// 发送者 id 在不在名单里
+    /// </summary>
+    private static bool IsListed(IReadOnlyList<string>? ids, string sender)
+    {
+        return ids is not null && ids.Contains(sender, StringComparer.Ordinal);
     }
 
     /// <summary>

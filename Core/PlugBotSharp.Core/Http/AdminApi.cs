@@ -215,6 +215,7 @@ internal static class AdminApi
         MetaObj? meta = null;
         string error;
         bool exists;
+        List<DependentComponent> restart = [];
 
         try
         {
@@ -231,7 +232,7 @@ internal static class AdminApi
 
                 await using var stream = file.OpenReadStream();
 
-                if (!ComponentInstaller.TryInstallZip(stream, overwrite, out meta, out error, out exists))
+                if (!ComponentInstaller.TryInstallZip(stream, overwrite, out meta, out error, out exists, out restart))
                 {
                     return exists ? Exists(meta?.Id ?? "", error) : Fail(error);
                 }
@@ -249,7 +250,7 @@ internal static class AdminApi
 
                 if (Directory.Exists(path))
                 {
-                    if (!ComponentInstaller.TryInstallFolder(path, overwrite, out meta, out error, out exists))
+                    if (!ComponentInstaller.TryInstallFolder(path, overwrite, out meta, out error, out exists, out restart))
                     {
                         return exists ? Exists(meta?.Id ?? "", error) : Fail(error);
                     }
@@ -258,7 +259,7 @@ internal static class AdminApi
                 {
                     using var stream = File.OpenRead(path);
 
-                    if (!ComponentInstaller.TryInstallZip(stream, overwrite, out meta, out error, out exists))
+                    if (!ComponentInstaller.TryInstallZip(stream, overwrite, out meta, out error, out exists, out restart))
                     {
                         return exists ? Exists(meta?.Id ?? "", error) : Fail(error);
                     }
@@ -280,6 +281,23 @@ internal static class AdminApi
                 && meta.Type != ComponentType.Lib
                 && StateManager.IsComponentEnabled(meta.Id)
                 && ComponentManager.EnableComponent(meta.Id);
+
+            // 覆盖组件库时依赖它的组件会被一起卸载，这里按依赖顺序重新加载
+            if (loaded)
+            {
+                foreach (var item in restart)
+                {
+                    if (!ComponentLoader.LoadComponent(item.Id))
+                    {
+                        continue;
+                    }
+
+                    if (item.Enabled)
+                    {
+                        ComponentManager.EnableComponent(item.Id);
+                    }
+                }
+            }
 
             BotManager.Logger?.Info(BotLang.GetLang(BotLangKey.ComponentInstallSuccess, meta.Id));
 

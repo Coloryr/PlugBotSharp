@@ -426,7 +426,7 @@ public static class QaPanels
                   return;
                 }
 
-                row.push({ label: '', command: '', permission: 'all', users: [] });
+                row.push({ label: '', command: '', action: 'command', permission: 'all', users: [] });
                 render();
               }));
 
@@ -446,9 +446,19 @@ public static class QaPanels
                   item.label = value;
                   renderPreview(preview, matrix);
                 }));
-                rowLine.appendChild(input(item.command, '点了发送的命令', function (value) {
-                  item.command = value;
-                }));
+
+                rowLine.appendChild(select([['command', '发指令'], ['url', '打开网页']],
+                  item.action || 'command', function (value) {
+                    item.action = value;
+                    render();
+                  }));
+
+                rowLine.appendChild(input(item.command,
+                  item.action === 'url' ? '按钮要打开的地址' : '点了发送的命令',
+                  function (value) {
+                    item.command = value;
+                  }));
+
                 rowLine.appendChild(select([['all', '所有人'], ['admin', '管理员'], ['users', '指定用户']],
                   item.permission || 'all', function (value) {
                     item.permission = value;
@@ -459,6 +469,7 @@ public static class QaPanels
 
                     render();
                   }));
+
                 rowLine.appendChild(button('↑', 'mini', function () { moveButton(row, buttonIndex, -1); }));
                 rowLine.appendChild(button('↓', 'mini', function () { moveButton(row, buttonIndex, 1); }));
                 rowLine.appendChild(button('删除', 'danger mini', function () {
@@ -535,6 +546,7 @@ public static class QaPanels
                     return {
                       label: button.label || '',
                       command: button.command || '',
+                      action: button.action || 'command',
                       permission: button.permission || 'all',
                       users: (button.users || []).slice()
                     };

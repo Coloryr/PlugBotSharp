@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace SystemInfoPlugin;
 
@@ -55,6 +56,25 @@ public static class SysInfoMetrics
     {
         try
         {
+            if (OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    var registry = Registry.GetValue(
+                        @"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0",
+                        "ProcessorNameString", null) as string;
+
+                    if (!string.IsNullOrWhiteSpace(registry))
+                    {
+                        return registry.Trim();
+                    }
+                }
+                catch
+                {
+                    // 注册表读不到就退回环境变量
+                }
+            }
+
             if (OperatingSystem.IsLinux())
             {
                 foreach (var line in File.ReadLines("/proc/cpuinfo"))
@@ -273,6 +293,12 @@ public static class SysInfoMetrics
                     }
 
                     var addresses = ReadAddresses(item);
+
+                    // 只有驱动 / 过滤器、没有地址的虚拟网卡不算，列表会干净很多
+                    if (addresses.Count == 0)
+                    {
+                        continue;
+                    }
 
                     interfaces.Add(new NetworkInterfaceInfo(item.Name, item.Description, addresses, item.Speed));
                 }

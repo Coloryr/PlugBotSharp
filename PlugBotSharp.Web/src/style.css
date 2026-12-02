@@ -1660,6 +1660,12 @@ select:disabled {
   background: var(--surface);
 }
 
+/* HTML 面板自己就是一块内容，外面不再多画一层框 */
+.panel-host-flat .panel-frame {
+  border: 0;
+  background: transparent;
+}
+
 /* ---------------- QQ 指令面板 ---------------- */
 
 .qqp {

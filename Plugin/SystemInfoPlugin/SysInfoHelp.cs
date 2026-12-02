@@ -54,18 +54,20 @@ public static class SysInfoHelp
     /// </summary>
     /// <param name="heads">命令头</param>
     /// <param name="variables">自定义变量</param>
+    /// <param name="sender">发送者 id，用来在帮助里显示自己的 id</param>
     /// <returns>帮助文本</returns>
-    public static string Build(IReadOnlyList<string>? heads, IReadOnlyDictionary<string, string>? variables)
+    public static string Build(IReadOnlyList<string>? heads, IReadOnlyDictionary<string, string>? variables,
+        string? sender = null)
     {
         var head = heads?.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item))?.Trim()
             ?? "/sysinfo";
 
         var lines = new List<string>
         {
-            $"命令：{string.Join(" / ", (heads ?? []).Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()))}",
+            $"命令：{string.Join("、", (heads ?? []).Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()))}",
             "主题：all 全部 / cpu 处理器 / mem 内存 / disk 磁盘 / net 网络 / os 系统 / bot 进程 / help 帮助",
             "",
-            "回复模板在设置里改，用 {变量} 取值，{变量:0.0} 可以格式化数字；{{ 和 }} 输出花括号。",
+            "模板在「回复模板」标签里改，权限在「子命令权限」标签里改；用 {变量} 取值，{变量:0.0} 可以格式化数字。",
             "系统："
         };
 
@@ -95,6 +97,11 @@ public static class SysInfoHelp
         lines.Add(custom.Count == 0
             ? "自定义变量：暂无；在设置的「Variables」里加，左边是变量名，右边是值"
             : "自定义变量：" + string.Join(", ", custom));
+
+        if (!string.IsNullOrWhiteSpace(sender))
+        {
+            lines.Add($"你的 id：{sender.Trim()}（配置「子命令权限」的管理员 / 指定用户时用）");
+        }
 
         lines.Add($"例：{head} cpu；{head} help");
 

@@ -626,9 +626,9 @@ public record ModalObj
 public record ActionObj
 {
     /// <summary>
-    /// 指令类型
+    /// 指令类型。QQ 的字段名是 type，写成 style 会被当成跳转按钮
     /// </summary>
-    [JsonPropertyName("style")]
+    [JsonPropertyName("type")]
     public ActionType Type { get; set; }
     /// <summary>
     /// 操作权限

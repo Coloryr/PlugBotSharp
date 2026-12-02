@@ -40,6 +40,21 @@ public sealed class QaAnswer
 }
 
 /// <summary>
+/// 按钮点下去干什么
+/// </summary>
+public enum QaButtonAction
+{
+    /// <summary>
+    /// 发指令（action.type = 2）
+    /// </summary>
+    Command,
+    /// <summary>
+    /// 打开网页（action.type = 0）
+    /// </summary>
+    Url
+}
+
+/// <summary>
 /// 按钮的点击权限，对应 QQ 的 action.permission.type
 /// </summary>
 public enum QaButtonPermission
@@ -69,9 +84,14 @@ public sealed class QaMatrixButton
     public string Label { get; set; } = "";
 
     /// <summary>
-    /// 点了之后发送的命令
+    /// 点了之后发送的命令，动作是「打开网页」时这里存网址
     /// </summary>
     public string Command { get; set; } = "";
+
+    /// <summary>
+    /// 点下去是发指令还是打开网页，默认发指令
+    /// </summary>
+    public QaButtonAction Action { get; set; } = QaButtonAction.Command;
 
     /// <summary>
     /// 谁能点这个按钮，默认所有人
@@ -407,6 +427,7 @@ public static class QaStore
             {
                 Label = label,
                 Command = target,
+                Action = button.Action,
                 Permission = button.Permission,
                 Users = users
             });

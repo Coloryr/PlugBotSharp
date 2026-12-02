@@ -410,11 +410,37 @@ internal static class ComponentManager
     }
 
     /// <summary>
-    /// 是否有已加载的组件依赖它，覆盖安装前要确认
+    /// 取所有已加载的依赖者，按重新加载的顺序返回：被依赖的先加载
     /// </summary>
-    internal static bool HasDependents(string id)
+    /// <param name="id">组件 id</param>
+    internal static List<string> GetLoadedDependents(string id)
     {
-        return GetDependents(id).Any();
+        var result = new List<string>();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        CollectDependents(id, result, visited);
+
+        // 后序收集是“依赖者在前”，反转后就是加载顺序
+        result.Reverse();
+
+        return result;
+    }
+
+    /// <summary>
+    /// 后序收集依赖者
+    /// </summary>
+    private static void CollectDependents(string id, List<string> result, HashSet<string> visited)
+    {
+        foreach (var dependent in GetDependents(id))
+        {
+            if (!visited.Add(dependent))
+            {
+                continue;
+            }
+
+            CollectDependents(dependent, result, visited);
+            result.Add(dependent);
+        }
     }
 
     /// <summary>

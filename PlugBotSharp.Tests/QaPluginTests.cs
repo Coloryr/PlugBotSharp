@@ -148,6 +148,179 @@ public class QaPluginTests : ComponentTestBase
     }
 
     [Fact]
+    public void Matrix_button_can_open_a_url()
+    {
+        var plugin = CreatePlugin(matrices:
+        [
+            new QaMatrix
+            {
+                Command = "/qa",
+                Content = "选一个",
+                Rows =
+                [
+                    [
+                        new QaMatrixButton
+                        {
+                            Label = "官网",
+                            Command = "https://example.com/docs",
+                            Action = QaButtonAction.Url
+                        },
+                        new QaMatrixButton { Label = "帮助", Command = "/help" }
+                    ]
+                ]
+            }
+        ]);
+
+        var buttons = ToQQ(Assert.Single(Send(plugin, "/qa"))).Keyboard!.Content!.Rows[0].Buttons;
+
+        // 网页按钮：type = 0，data 是网址，权限也能配
+        Assert.Equal(ActionType.JumpHttp, buttons[0].Action.Type);
+        Assert.Equal("https://example.com/docs", buttons[0].Action.Data);
+        Assert.Equal(PermissionType.All, buttons[0].Action.Permission!.Type);
+
+        // 指令按钮：type = 2
+        Assert.Equal(ActionType.Command, buttons[1].Action.Type);
+        Assert.Equal("/help", buttons[1].Action.Data);
+    }
+
+    [Fact]
+    public void Url_button_can_restrict_permission()
+    {
+        var plugin = CreatePlugin(matrices:
+        [
+            new QaMatrix
+            {
+                Command = "/qa",
+                Content = "选一个",
+                Rows =
+                [
+                    [
+                        new QaMatrixButton
+                        {
+                            Label = "管理文档",
+                            Command = "https://example.com/admin",
+                            Action = QaButtonAction.Url,
+                            Permission = QaButtonPermission.Admin
+                        },
+                        new QaMatrixButton
+                        {
+                            Label = "内部文档",
+                            Command = "https://example.com/internal",
+                            Action = QaButtonAction.Url,
+                            Permission = QaButtonPermission.Users,
+                            Users = ["u1"]
+                        }
+                    ]
+                ]
+            }
+        ]);
+
+        var buttons = ToQQ(Assert.Single(Send(plugin, "/qa"))).Keyboard!.Content!.Rows[0].Buttons;
+
+        Assert.Equal(ActionType.JumpHttp, buttons[0].Action.Type);
+        Assert.Equal(PermissionType.Admin, buttons[0].Action.Permission!.Type);
+
+        Assert.Equal(ActionType.JumpHttp, buttons[1].Action.Type);
+        Assert.Equal(PermissionType.User, buttons[1].Action.Permission!.Type);
+        Assert.Equal(new[] { "u1" }, buttons[1].Action.Permission!.SpecifyUserIds);
+    }
+
+    [Fact]
+    public void Url_button_accepts_any_address()
+    {
+        var plugin = CreatePlugin();
+
+        var saved = Invoke(plugin, "keyboards", new JsonObject
+        {
+            ["action"] = "save",
+            ["items"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["command"] = "/qa",
+                    ["kind"] = "text",
+                    ["content"] = "内容",
+                    ["rows"] = new JsonArray
+                    {
+                        new JsonArray
+                        {
+                            new JsonObject
+                            {
+                                ["label"] = "打开",
+                                ["action"] = "url",
+                                ["command"] = "mqqapi://card/show_pslcard?uin=123",
+                                ["permission"] = "all",
+                                ["users"] = new JsonArray()
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        Assert.True(saved.Ok);
+
+        var button = ToQQ(Assert.Single(Send(plugin, "/qa"))).Keyboard!.Content!.Rows[0].Buttons[0];
+
+        Assert.Equal(ActionType.JumpHttp, button.Action.Type);
+        Assert.Equal("mqqapi://card/show_pslcard?uin=123", button.Action.Data);
+    }
+
+    [Fact]
+    public void Matrices_panel_keeps_button_action()
+    {
+        var plugin = CreatePlugin();
+
+        var saved = Invoke(plugin, "keyboards", new JsonObject
+        {
+            ["action"] = "save",
+            ["items"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["command"] = "/qa",
+                    ["kind"] = "text",
+                    ["content"] = "内容",
+                    ["rows"] = new JsonArray
+                    {
+                        new JsonArray
+                        {
+                            new JsonObject
+                            {
+                                ["label"] = "官网",
+                                ["action"] = "url",
+                                ["command"] = "https://example.com",
+                                ["permission"] = "all",
+                                ["users"] = new JsonArray()
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        Assert.True(saved.Ok);
+
+        var button = Assert.IsType<JsonObject>(saved.Data)["items"]!.AsArray()[0]!["rows"]!.AsArray()[0]!.AsArray()[0]!;
+
+        Assert.Equal("url", button["action"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Keyboard_action_uses_type_instead_of_style()
+    {
+        var plugin = CreatePlugin(matrices: Matrix("/qa", "选一个", 2));
+
+        var raw = Assert.IsType<RawMessage>(Assert.Single(Send(plugin, "/qa")));
+        var action = JsonNode.Parse(raw.Payload!.ToJsonString())!
+            ["keyboard"]!["content"]!["rows"]![0]!["buttons"]![0]!["action"]!;
+
+        // 指令按钮必须是 type = 2，写成 style 会被 QQ 当成跳转按钮，点了打开浏览器
+        Assert.Equal(2, action["type"]!.GetValue<int>());
+        Assert.Null(action["style"]);
+    }
+
+    [Fact]
     public void Matrix_buttons_allow_everyone()
     {
         var plugin = CreatePlugin(matrices: Matrix("/qa", "选一个", 2, 1));

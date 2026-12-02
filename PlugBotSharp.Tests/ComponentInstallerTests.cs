@@ -71,6 +71,43 @@ public class ComponentInstallerTests : ComponentTestBase
     }
 
     /// <summary>
+    /// 覆盖组件库时把依赖它的组件记下来，装完由宿主重新加载
+    /// </summary>
+    [Fact]
+    public void InstallZip_Overwrite_CollectsDependentsForRestart()
+    {
+        var basePlugin = new FakePlugin();
+        var childPlugin = new FakePlugin();
+
+        var baseAssembly = TestComponents.AddPlugin("base", basePlugin);
+        var childAssembly = TestComponents.AddPlugin("child", childPlugin, ("base", ">=1.0.0"));
+
+        foreach (var assembly in new[] { baseAssembly, childAssembly })
+        {
+            Assert.True(assembly.Init());
+            Assert.True(assembly.Load());
+        }
+
+        Assert.True(ComponentManager.EnableComponent("base"));
+        Assert.True(ComponentManager.EnableComponent("child"));
+
+        using (var zip = CreateZip(new Dictionary<string, string>
+        {
+            ["Meta.json"] = Manifest("base"),
+            ["Demo.dll"] = "v2"
+        }))
+        {
+            Assert.True(ComponentInstaller.TryInstallZip(zip, true, out _, out var error, out _, out var restart), error);
+
+            Assert.Contains(restart, x => x.Id == "child" && x.Enabled);
+        }
+
+        Assert.False(ComponentManager.IsLoaded("base"));
+        Assert.False(ComponentManager.IsLoaded("child"));
+        Assert.Equal("v2", File.ReadAllText(Path.Combine(Root, "Components", "base", "Demo.dll")));
+    }
+
+    /// <summary>
     /// 缺少前置组件时直接拒绝安装
     /// </summary>
     [Fact]

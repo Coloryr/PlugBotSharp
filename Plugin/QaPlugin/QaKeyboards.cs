@@ -94,16 +94,25 @@ public static class QaKeyboards
                 VisitedLabel = label,
                 Style = RenderDataStyle.BlueBorder
             },
-            Action = new ActionObj
-            {
-                Type = ActionType.Command,
-                // 不写权限时 QQ 按默认权限处理，点了会提示「无权限操作」，这里按配置给
-                Permission = CreatePermission(button),
-                Data = command,
-                Enter = enter,
-                Reply = false,
-                UnsupportTips = "请升级客户端"
-            }
+            Action = button.Action == QaButtonAction.Url
+                ? new ActionObj
+                {
+                    // 打开网页：type = 0，data 就是网址，权限同样可以配
+                    Type = ActionType.JumpHttp,
+                    Permission = CreatePermission(button),
+                    Data = command,
+                    UnsupportTips = "请升级客户端"
+                }
+                : new ActionObj
+                {
+                    // 发指令：type = 2，权限按配置给，不写权限 QQ 会提示「无权限操作」
+                    Type = ActionType.Command,
+                    Permission = CreatePermission(button),
+                    Data = command,
+                    Enter = enter,
+                    Reply = false,
+                    UnsupportTips = "请升级客户端"
+                }
         };
     }
 
