@@ -17,6 +17,11 @@ public class HttpHostProxy : IProxy
     private const string CallbackPath = "/";
 
     /// <summary>
+    /// 实际映射用的路由：反代可能保留 /qq/webhook 这样的前缀，全部接住
+    /// </summary>
+    private const string CatchAllPath = "/{**path}";
+
+    /// <summary>
     /// 所属实例，服务器挂在实例上，实例停用会自动关闭
     /// </summary>
     private readonly ProxyInstance _instance;
@@ -101,7 +106,7 @@ public class HttpHostProxy : IProxy
     /// </summary>
     private void Map(WebApplication app)
     {
-        app.MapPost(CallbackPath, HandleCallback);
+        app.MapPost(CatchAllPath, HandleCallback);
     }
 
     /// <summary>

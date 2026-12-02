@@ -12,6 +12,14 @@ internal enum BotLangKey
     PanelStartFail,
     PanelRequired,
 
+    ApiDisabled,
+    ApiStart,
+    ApiStartFail,
+    ApiListening,
+    ApiStop,
+    HttpPortConflict,
+    HttpAllDisabled,
+
     HttpStart,
     HttpStartError,
     HttpListening,
@@ -70,6 +78,8 @@ internal enum BotLangKey
 
     ComponentRegisterFail,
     ComponentUnloadPending,
+    ComponentUnloadDebugger,
+    ComponentUnloadStopping,
     ComponentUnloadDependent,
     NativeUnloadFail,
 
@@ -100,6 +110,10 @@ internal enum BotLangKey
     EventPluginFail,
     CertManifestInvalid,
     CertNotFound,
+    CertLoaded,
+    CertLoadFail,
+    CertChanged,
+    CertExpiring,
     RegisterClosed,
     EventNameInvalid,
     EventPatternInvalid,
@@ -141,6 +155,7 @@ internal enum BotLangKey
     ConsoleUptime,
     ConsoleStartAt,
     ConsolePanel,
+    ConsoleApi,
     ConsoleAccounts,
     ConsoleComponents,
     ConsoleInstances,
@@ -187,6 +202,20 @@ internal static class BotLang
                 return "管理面板启动失败";
             case BotLangKey.PanelRequired:
                 return "管理面板必须启用，端口不能为 0";
+            case BotLangKey.ApiDisabled:
+                return "组件接口服务器未启用";
+            case BotLangKey.ApiStart:
+                return "启动组件接口服务器，端口 {0}";
+            case BotLangKey.ApiStartFail:
+                return "组件接口服务器启动失败";
+            case BotLangKey.ApiListening:
+                return "组件接口监听中 {0}://127.0.0.1:{1}";
+            case BotLangKey.ApiStop:
+                return "停止组件接口服务器";
+            case BotLangKey.HttpPortConflict:
+                return "面板和组件接口不能使用同一个端口 {0}";
+            case BotLangKey.HttpAllDisabled:
+                return "管理面板和组件接口都未启用，至少开启一个";
 
             case BotLangKey.HttpStart:
                 return "启动管理面板";
@@ -299,6 +328,10 @@ internal static class BotLang
                 return "组件 {0} 还没有加载，不能注册 http 接口";
             case BotLangKey.ComponentUnloadPending:
                 return "组件 {0} 的加载上下文还没有回收";
+            case BotLangKey.ComponentUnloadDebugger:
+                return "调试器已附加，组件 {0} 的加载上下文由调试器保留，跳过回收检查";
+            case BotLangKey.ComponentUnloadStopping:
+                return "正在停止，组件 {0} 的加载上下文不再检查回收";
             case BotLangKey.ComponentUnloadDependent:
                 return "组件 {0} 依赖 {1}，一并卸载";
             case BotLangKey.NativeUnloadFail:
@@ -356,6 +389,14 @@ internal static class BotLang
                 return "处理插件事件异常 {0}";
             case BotLangKey.CertManifestInvalid:
                 return "证书清单解析失败 {0}";
+            case BotLangKey.CertLoaded:
+                return "证书已加载：{0}，到期 {1}";
+            case BotLangKey.CertLoadFail:
+                return "证书加载失败：{0}";
+            case BotLangKey.CertChanged:
+                return "证书文件已更新，重新加载：{0}";
+            case BotLangKey.CertExpiring:
+                return "证书 {0} 将在 {1} 到期（还剩 {2} 天），记得续期";
             case BotLangKey.CertNotFound:
                 return "找不到证书 {0}，检查 Certs 目录";
             case BotLangKey.RegisterClosed:
@@ -486,6 +527,20 @@ internal static class BotLang
                 return "Admin panel start failed";
             case BotLangKey.PanelRequired:
                 return "Admin panel is required, port cannot be 0";
+            case BotLangKey.ApiDisabled:
+                return "Component API server disabled";
+            case BotLangKey.ApiStart:
+                return "Start component API server on port {0}";
+            case BotLangKey.ApiStartFail:
+                return "Component API server start failed";
+            case BotLangKey.ApiListening:
+                return "Component API listening on {0}://127.0.0.1:{1}";
+            case BotLangKey.ApiStop:
+                return "Stop component API server";
+            case BotLangKey.HttpPortConflict:
+                return "Panel and component API cannot use the same port {0}";
+            case BotLangKey.HttpAllDisabled:
+                return "Panel and component API are both disabled, enable at least one";
 
             case BotLangKey.HttpStart:
                 return "Start admin panel";
@@ -598,6 +653,10 @@ internal static class BotLang
                 return "Component {0} is not loaded, cannot register http api";
             case BotLangKey.ComponentUnloadPending:
                 return "Component {0} load context is not unloaded yet";
+            case BotLangKey.ComponentUnloadDebugger:
+                return "Debugger attached, load context of component {0} is kept by the debugger, skip unload check";
+            case BotLangKey.ComponentUnloadStopping:
+                return "Stopping, skip load context check of component {0}";
             case BotLangKey.ComponentUnloadDependent:
                 return "Component {0} depends on {1}, unloading it too";
             case BotLangKey.NativeUnloadFail:
@@ -655,6 +714,14 @@ internal static class BotLang
                 return "Plugin event failed {0}";
             case BotLangKey.CertManifestInvalid:
                 return "Cert manifest parse failed {0}";
+            case BotLangKey.CertLoaded:
+                return "Certificate loaded: {0}, expires {1}";
+            case BotLangKey.CertLoadFail:
+                return "Certificate load failed: {0}";
+            case BotLangKey.CertChanged:
+                return "Certificate file changed, reloading: {0}";
+            case BotLangKey.CertExpiring:
+                return "Certificate {0} expires {1} (in {2} days), renew it soon";
             case BotLangKey.CertNotFound:
                 return "Cert {0} not found, check the Certs folder";
             case BotLangKey.RegisterClosed:
@@ -736,6 +803,8 @@ internal static class BotLang
                 return "Started";
             case BotLangKey.ConsolePanel:
                 return "Panel";
+            case BotLangKey.ConsoleApi:
+                return "API server";
             case BotLangKey.ConsoleAccounts:
                 return "Accounts";
             case BotLangKey.ConsoleComponents:

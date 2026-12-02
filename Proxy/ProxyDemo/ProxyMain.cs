@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using NLog;
 using PlugBotSharp.Api;
 using PlugBotSharp.Api.Configs;
@@ -9,9 +10,11 @@ namespace ProxyDemo;
 /// 代理负责和外部平台打交道：把收到的消息交给插件，再把插件返回的消息发回去，
 /// 平台自己的协议（http 报文、socket、签名之类）都关在代理里面
 /// </summary>
-public class ProxyMain : IBaseProxy
+public class ProxyMain : IBaseProxy, IPanelView
 {
     private const string ConfigFile = "Config.json";
+
+    private int _clicks;
 
     private Logger _logger;
     private string _path = "";
@@ -109,6 +112,57 @@ public class ProxyMain : IBaseProxy
     public bool Disable()
     {
         return true;
+    }
+
+    /// <inheritdoc/>
+    public List<PanelView> GetPanelView()
+    {
+        return
+        [
+            new PanelView
+            {
+                Kind = "html",
+                Title = "HTML 示例",
+                Description = "用 HTML 写的面板，按钮通过 panelAction 调回后端",
+                Html = """
+                <div style="display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc">
+                  <div style="font-weight:600">HTML 面板示例</div>
+                  <div>已经点了 <b id="count">0</b> 次</div>
+                  <div>
+                    <button id="btn" style="padding:4px 12px;border-radius:6px;border:1px solid #2563eb;background:#2563eb;color:#fff;cursor:pointer">
+                      点一下
+                    </button>
+                  </div>
+                  <div id="msg" style="color:#64748b"></div>
+                </div>
+                <script>
+                  var count = 0;
+
+                  document.getElementById('btn').onclick = function () {
+                    panelAction('click').then(function (res) {
+                      count = res.data ? res.data.count : count + 1;
+                      document.getElementById('count').textContent = count;
+                      document.getElementById('msg').textContent = res.message;
+                    });
+                  };
+                </script>
+                """
+            }
+        ];
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelResult> InvokePanelAction(string key, JsonNode? argument = null)
+    {
+        if (key != "click")
+        {
+            return Task.FromResult(PanelResult.Fail("未知操作：" + key));
+        }
+
+        _clicks++;
+
+        return Task.FromResult(PanelResult.Success("示例按钮点了一次",
+            new JsonObject { ["count"] = _clicks }));
     }
 
     /// <summary>

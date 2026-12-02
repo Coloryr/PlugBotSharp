@@ -1,184 +1,228 @@
 # PlugBotSharp
 
-基于 .NET 10 的机器人框架，插件、通信代理、运行库都是可热插拔的组件，自带 Vue 管理面板和控制台指令。
+通用平台机器人框架
 
-- 面板和机器人跑在同一个进程里，分发时只需要一个目录
-- 组件是一个 zip，拖进面板就能装，加载 / 卸载 / 禁用都不用重启
-- 官方带 QQ 机器人（QQProxy）、OneBot 11 / 12（OneBotProxy）、gsuid_core（GsCoreProxy）、KOOK（KookProxy）和 Discord（DiscordProxy）五种代理
-- 仓库里有三个可以直接抄的示例组件：插件 `DemoPlugin`、代理 `ProxyDemo`、运行库 `DemoLib`
-- 登录、多账户、会话管理和登录防爆破都有
+- **单进程**：面板、机器人、插件都运行在一个进程
+- **组件热插拔**：组件是一个 zip，面板里上传就能装，加载 / 卸载 / 禁用都不用重启
+- **插件与平台解耦**：同一个插件可以同时在QQ、OneBot、KOOK、Discord等平台上处理消息，换平台不用改代码
+- **自带管理面板**：组件、实例、配置、实时状态、调试聊天、账户都在网页里操作
+- **支持Https证书**：自带TLS证书管理，可以配置https证书
 
-想二次开发、写组件、看协议细节，见 [docs/README.md](docs/README.md)。
+---
+
+## 已接入平台
+
+| 平台 | 组件 | 适合场景 |
+| --- | --- | --- |
+| QQ 机器人（官方） | `QQProxy` | QQ 群 / 单聊机器人，支持 WebHook、自建 HTTP、WebSocket 三种收消息方式 |
+| OneBot 11 / 12 | `OneBotProxy` | 接 NapCat、Lagrange 等 OneBot 实现，作为客户端或服务端 |
+| KOOK | `KookProxy` | KOOK 频道 / 私聊机器人 |
+| Discord | `DiscordProxy` | Discord 服务器 / 私信机器人 |
+| gsuid_core | `GsCoreProxy` | 把原神、星铁等 gsuid_core 插件接到任意聊天平台 |
+| GitHub | `GitHubProxy` | 收仓库 webhook（push、issue、PR、评论），可自动回评论 |
+
+同一个进程里可以同时开多个平台的多个实例，插件收到的是同一套消息模型。
+
+## 运行要求
+
+- Windows 10 / 11、Windows Server，或常见 Linux 发行版
+- [.NET 10 运行时](https://dotnet.microsoft.com/download)
+- 面板默认占用 **10000** 端口，组件接口默认 **10001**，都可以改或关闭
 
 ## 快速开始
 
+### 1. 启动
+
+从发布页下载发布包，或按文末说明自行构建。解压后直接运行：
+
 ```bash
-dotnet build PlugBotSharp.slnx
-dotnet run --project PlugBotSharp
+# Windows
+PlugBotSharp.exe
+
+# Linux / 命令行
+dotnet PlugBotSharp.dll
+# 或者
+PlugBotSharp
 ```
 
-首次启动会创建运行目录，然后：
+从源码构建见文末「开发者文档」。
 
-1. 浏览器打开 <http://127.0.0.1:10000>
-2. 创建初始管理员账户（**只能创建这一个**，之后的账户在面板里加），账户存在运行目录的 `Configs/Accounts.json`，重启不会丢
-3. 在「组件」页安装组件 zip，在「实例」页创建实例
+### 2. 打开面板
 
-运行目录默认是程序所在目录（`AppContext.BaseDirectory`）。`Config.json` 默认只有端口：
+浏览器访问 <http://127.0.0.1:10000>。组件注册的接口在另一个端口（默认 `10001`），面板和接口是两个独立的 http 服务器。
 
-```json
-{ "Port": 10000 }
-```
+第一次启动会让你创建管理员账户，**只能在这里创建这一个**，之后再加账户要到面板里操作。
 
-想用 https 就把 IIS 导出的 pfx 放进 `Certs`，在 `Certs.json` 里登记一个名字，然后在配置里填名字：
+> 面板只监听本机 `127.0.0.1`，不对外网开放。要从别的机器访问，用 SSH 隧道或反向代理，不要直接把端口暴露出去。
+
+### 3. 装组件
+
+在「组件」页上传组件 zip（也可以填本机 zip 路径），然后：
+
+1. 「组件」页里**加载**组件，需要启用的话点**启用**
+2. 代理组件启用后，去「实例」页**创建实例**
+3. 点实例的**设置**进入设置页，填 Token、Url、AppId 这些参数，保存后自动重载生效
+
+### 4. 开始用
+
+实例启用后，机器人在平台上收到消息就会交给插件处理，插件的回复再发回平台。
+
+可以先在「调试」页的聊天窗口里发一条消息试试：它会走和真实平台一样的分发流程，但不发到平台，适合确认插件是否装好。
+
+## 各平台要填什么
+
+| 平台 | 必填 | 说明 |
+| --- | --- | --- |
+| QQ | `AppId`、`AppSecret` | 机器人开放平台的凭证；收消息方式选 `WebHook`（填回调地址）、`WebHost`（自建 HTTP，要证书）或 `WebSocket`（连官方网关，不用回调地址） |
+| OneBot | `Url` | 填 OneBot 实现的 ws / http 地址，按需选 `Transport`、`Role`、`Token` |
+| KOOK | `Token` | KOOK 开发者后台的机器人 Token |
+| Discord | `Token`、`Intents` | Bot Token；默认订阅频道、私信和消息内容，要成员事件得在后台开 `GUILD_MEMBERS` 再调整 `Intents` |
+| gsuid_core | `Url`、`BotId` | 填 gsuid_core 的地址和连接用的 bot id |
+| GitHub | `Secret`、`Token` | 仓库 webhook 里填 `{面板地址}/api/githubproxy/{实例uuid}` 和同一个 Secret；`Token` 用于自动回评论 |
+
+每个实例的具体参数在面板里都有说明，鼠标停在配置项上能看到。
+
+## 管理面板
+
+| 页签 | 能做什么 |
+| --- | --- |
+| 概览 | 运行时长、组件 / 实例数量、实时状态卡片、按对象分组的自定义状态 |
+| 组件 | 安装 zip、加载、卸载、启用、禁用、重载、删除、改组件配置 |
+| 实例 | 创建实例、加载、启用、禁用、重载、删除、改实例配置 |
+| 消息 | 收到和发出的消息记录，可按方向、组件、关键字、时间段筛选，点开看完整内容 |
+| 调试 | 聊天窗口：模拟一条消息分发给插件，同步 / 异步回复按气泡显示，图片可预览，不会发到真实平台 |
+| 账户 | 添加账户、改密码、删除账户、查看 / 撤销登录会话 |
+
+## 配置
+
+程序目录下的 `Config.json`：
 
 ```json
 {
   "Port": 10000,
-  "Certificate": "panel"
+  "ApiPort": 10001,
+  "Certificate": "",
+  "CertificatePassword": "",
+  "CertificateKey": "",
+  "CertificateReloadSeconds": 3600,
+  "StateSaveInterval": 2000,
+  "MessageHistory": true,
+  "MessageRetentionDays": 7
 }
 ```
 
-`Certs/Certs.json`：
+| 字段 | 说明 |
+| --- | --- |
+| `Port` | 面板端口，默认 `10000`，`0` 表示不启动面板 |
+| `ApiPort` | 组件接口端口，默认 `10001`，`0` 表示不启动组件接口服务器 |
+| `Certificate` | 证书名或证书路径（pfx / pem），填了就走 https |
+| `CertificatePassword` | pfx 密码 |
+| `CertificateKey` | pem 的私钥路径，不填时找证书同目录的 `privkey.pem` |
+| `CertificateReloadSeconds` | 多久检查一次证书更新（秒），默认 3600，`0` 表示只在启动时加载 |
+| `StateSaveInterval` | 组件状态自动落盘的间隔（毫秒），最小 1000 |
+| `MessageHistory` | 是否把收到和发出的消息记到本地消息库，默认开 |
+| `MessageRetentionDays` | 消息保留天数，默认 7，过期的每小时清一次；`0` 表示永久保留 |
+
+想给面板和组件接口开 https：把 IIS 导出的 pfx 放进 `Certs` 目录，在 `Certs/Certs.json` 里登记名字、文件名和密码，然后 `Certificate` 填这个名字；也可以直接填 pfx 路径。
+
+证书**支持热更新**：每 `CertificateReloadSeconds` 秒检查一次文件内容，发现变了就重新加载，不用重启。所以 certbot、acme.sh、云厂商自动续期这类工具把新证书写到同一个路径就行。
+
+用 Let's Encrypt 的 pem 文件时这样填：
 
 ```json
 {
-  "Items": [
-    { "Name": "panel", "File": "panel.pfx", "Password": "******" }
-  ]
+  "Certificate": "/etc/letsencrypt/live/example.com/fullchain.pem",
+  "CertificateKey": "/etc/letsencrypt/live/example.com/privkey.pem",
+  "CertificateReloadSeconds": 3600
 }
 ```
 
-面板、QQ 代理的自建 http 服务器、OneBot 代理的反向服务端都用这一份证书，直接填 pfx 路径也兼容。
+不填 `CertificateKey` 时会在 `fullchain.pem` 同目录找 `privkey.pem` 或 `key.pem`。证书快到期（7 天内）日志里会提醒。
 
-面板是必须启动的，`Port` 为 0 或端口被占用会直接退出进程。
-
-## 运行时目录
+## 目录里都有什么
 
 ```
-Config.json                    面板端口
-Components/
-  {组件id}/
-    Meta.json                  组件清单
-    *.dll
-    runtimes/...               可选，native 库
-Instances/
-  {实例uuid}/
-    Instance.json              实例定义
-    config.json                实例配置，由组件自己读写
-    states.json                实例状态，宿主自动落盘
-Configs/
-  Accounts.json                面板账户（PBKDF2 哈希）
-  Sessions.json                登录会话（只存 token 的 SHA-256）
-  ComponentState.json          组件启用状态
-  InstanceState.json           实例启用状态
-  {组件id}/                    组件配置
-    states.json                组件状态，宿主自动落盘
-Certs/
-  Certs.json                   证书清单（名字 / 文件 / 密码）
-  *.pfx                        IIS 导出的证书，面板和组件共用
-Nugets/
-  {包id}/{版本}/               自动补全的 NuGet 包
-Logs/
-  yyyy-MM-dd.log               文件日志
+Config.json                 面板 / 组件接口端口和证书
+Components/{组件id}/         装好的组件（Meta.json + dll）
+Instances/{uuid}/           实例定义和实例配置
+Configs/                    账户、会话、组件开关、各组件自己的配置
+Certs/                      证书
+Logs/yyyy-MM-dd.log         日志
+Messages.db                 本地消息库（收到 / 发出的消息，面板「消息」页可查）
+Nugets/                     组件运行时自动补全的 NuGet 包
 ```
 
-## 安装组件
-
-组件包就是一个 zip，里面只有一份 `Meta.json` 和它声明的 dll：
-
-```
-Meta.json
-PlugBotSharp.QQProxy.dll
-```
-
-面板「组件」页可以直接上传 zip，也可以填本地 zip 路径。装好之后：
-
-- 「组件」页加载 / 启用，代理组件启用后才能建实例
-- 「实例」页创建实例，点「设置」填 Url、Token、AppId 这类参数
-- 保存设置会自动重载，也可以单独点「重载」或「禁用 / 启用」
-
-组件的清单字段、依赖声明和打包方式见 [组件和打包](docs/reference/package.md)。
-
-## 管理面板
-
-| 页签 | 功能 |
-| --- | --- |
-| 概览 | 运行时长、组件 / 实例数量、核心版本，组件 / 实例的实时状态面板，以及按对象分组的自定义状态监控卡片 |
-| 组件 | 组件列表、zip 安装、加载、卸载、启用、禁用、重载、删除、按类型筛选、设置 |
-| 实例 | 创建实例、加载、启用、禁用、重载、删除、设置 |
-| 调试 | 聊天窗口：发消息走 Dispatch（默认全部订阅者，也可只发给某个插件 / 实例），同步 / 异步回复按气泡显示，图片可预览，不发到平台 |
-| 账户 | 添加账户、修改 / 重置密码、删除账户、查看和撤销登录会话 |
-
-### 账户与安全
-
-- 密码使用 PBKDF2-SHA256（12 万次迭代 + 随机盐），校验用固定时间比较
-- 登录 cookie `pbs.sid`：`HttpOnly` + `SameSite=Strict`，7 天有效，访问时滑动续期，最长 30 天
-- 服务端只保存 token 的 SHA-256，`Sessions.json` 泄露也拿不到可用 token
-- 防爆破：同一账户 10 分钟内错 5 次锁 10 分钟；同一 IP 错 20 次锁 30 分钟；失败固定延迟 400ms
-- 初始账户只能创建一次，之后只能登录后添加
-- 至少要保留一个账户，不能删除当前登录的账户
-- 面板只监听 `127.0.0.1`，不要直接暴露到公网
+**备份**：需要迁移或备份时，复制整个程序目录即可，重点是 `Components`、`Instances`、`Configs`、`Certs` 四个目录。
 
 ## 控制台指令
 
-进程运行时在控制台输入：
+进程窗口里可以直接输命令：
 
-| 指令 | 说明 |
+| 指令 | 作用 |
 | --- | --- |
 | `help` / `?` | 帮助 |
-| `status` / `st` | 运行状态：版本、时长、面板地址、组件和实例数量 |
-| `components [type]` | 组件列表，`type` 可选 `plugin` / `proxy` / `lib` |
-| `instances` / `inst` | 实例列表 |
+| `status` / `st` | 版本、运行时长、面板和组件接口地址、组件 / 实例数量 |
+| `components [plugin / proxy / lib]` | 列出组件 |
+| `instances` | 列出实例 |
 | `load <id>` / `unload <id>` | 加载 / 卸载组件 |
 | `enable <id>` / `disable <id>` | 启用 / 禁用组件 |
 | `clear` / `cls` | 清屏 |
 | `stop` / `exit` / `quit` | 停止并退出 |
 
-日志同时输出到控制台和 `Logs`。以服务方式运行、没有标准输入时，控制台线程会自动退出，不影响进程运行。
+作为服务运行、没有标准输入时，控制台线程会自动退出，不影响机器人运行。
 
-## 已知限制
+## 常见问题
 
-- 卸载组件时手动 `Free` native 库，前提是组件自己的线程已经停止
-- 登录防爆破状态是内存态，进程重启后计数清零
+**面板打不开**
+
+- 端口被占用：换 `Config.json` 里的 `Port`，或先停掉占用 10000 的进程
+- 只监听 `127.0.0.1`：从别的机器访问要建隧道或反向代理
+- 看 `Logs` 里当天的日志，启动失败一般有明确原因
+
+**忘记密码**
+
+账户无法找回。停掉程序，删除 `Configs/Accounts.json`（会清空所有账户），重新启动后可以再创建一次初始管理员，之后重新添加账户。
+
+**组件装不上 / 加载失败**
+
+- zip 里必须有一份 `Meta.json`，声明的 dll 名字要和文件一致
+- 依赖的运行库没装、版本不够时，面板会提示缺哪个组件
+- 组件和自己编译时的 .NET 版本要一致
+
+**机器人不回复**
+
+- 实例是否已**启用**，凭证 / Token 是否填对
+- 平台侧是否把消息推到了正确地址（QQ 看回调地址和签名，OneBot 看 ws 连接，Discord 看 Intents）
+- QQ 群聊只能被动回复，同一条消息最多回 5 次，超了就不会再发
+- 到「调试」页模拟一条消息，先确认插件本身有回复
+
+**日志在哪**
+
+`Logs/yyyy-MM-dd.log`，面板和控制台输出的内容都会写进去。
 
 ## 许可
 
-| 项目 | 协议 | 许可证文件 |
-| --- | --- | --- |
-| `PlugBotSharp`（启动器） | AGPL-3.0-or-later | [LICENSE](LICENSE) |
-| `PlugBotSharp.Core` | AGPL-3.0-or-later | [LICENSE](LICENSE) |
-| `PlugBotSharp.Web` | AGPL-3.0-or-later | [LICENSE](LICENSE) |
-| `PlugBotSharp.Tests` | AGPL-3.0-or-later | [LICENSE](LICENSE) |
-| `PlugBotSharp.Api` | MIT | [LICENSE-MIT](LICENSE-MIT) |
-| `PlugBotSharp.QQLib` / `PlugBotSharp.OneBotLib` / `PlugBotSharp.KookLib` / `PlugBotSharp.DiscordLib` | Apache-2.0 | [LICENSE-APACHE-2.0](LICENSE-APACHE-2.0) |
-| `PlugBotSharp.QQProxy` / `PlugBotSharp.OneBotProxy` / `PlugBotSharp.GsCoreProxy` / `PlugBotSharp.KookProxy` / `PlugBotSharp.DiscordProxy` | Apache-2.0 | [LICENSE-APACHE-2.0](LICENSE-APACHE-2.0) |
-| `DemoPlugin` / `DemoLib` / `ProxyDemo` | MIT | [LICENSE-MIT](LICENSE-MIT) |
+| 部分 | 协议 |
+| --- | --- |
+| 启动器、核心、面板、测试 | AGPL-3.0-or-later（[LICENSE](LICENSE)） |
+| 组件 API（`PlugBotSharp.Api`） | MIT（[LICENSE-MIT](LICENSE-MIT)） |
+| 各平台运行库和代理、示例插件 / 运行库 / 代理 | Apache-2.0（[LICENSE-APACHE-2.0](LICENSE-APACHE-2.0)）/ MIT |
 
-- 基于 `PlugBotSharp.Api`（MIT）开发自己的插件，插件本身可以自由选择协议
-- 引用 `QQLib` / `OneBotLib` / `KookLib` / `DiscordLib` 的组件按 Apache-2.0 发布
-- 修改宿主（`Core` / 启动器 / 面板）并按 AGPL 分发时，需要公开修改后的源码
+基于 `PlugBotSharp.Api` 开发的插件可以自由选择协议；修改宿主并分发时需要按 AGPL 公开修改后的源码。
 
-## 文档
+## 开发者文档
 
-**教程**（按章读，从写第一个插件到发布）：
+想自己写插件、代理或运行库，从 [docs/README.md](docs/README.md) 开始：
 
-- [第一章 快速上手](docs/README.md)：选插件还是代理、最小插件 / 代理、生命周期
-- [第二章 完整插件制作](docs/chapters/ch02-plugin.md)：建工程、消息解析、消息发送、配置、状态、打包安装
-- [第三章 写一个代理](docs/chapters/ch03-proxy.md)
-- [第四章 写一个运行库](docs/chapters/ch04-lib.md)
-- [第五章 事件系统](docs/chapters/ch05-events.md)：`IRegister`、消息 / 插件 / 代理事件、自定义事件
-- [第六章 配置文件](docs/chapters/ch06-config.md)
-- [第七章 自定义数据](docs/chapters/ch07-state.md)
-- [第八章 远程调试](docs/chapters/ch08-debug.md)
-- [第九章 依赖库和运行库](docs/chapters/ch09-deps.md)
-- [第十章 打包与发布](docs/chapters/ch10-package.md)
-- [第十一章 ComponentApi 进阶](docs/chapters/ch11-componentapi.md)：查 / 管别的组件和实例
-- [第十二章 RegisterHttpPath 与代理配合](docs/chapters/ch12-http.md)：对外接口、自建服务器（StartServer）、鉴权、接外部系统再走代理
+- [代理与消息模型](docs/reference/proxy.md)
+- [消息与插件](docs/reference/plugin.md)
+- [组件清单与打包](docs/reference/package.md)
+- [接口与 API](docs/reference/api.md)
+- [运行与构建](docs/reference/runtime.md)
 
-**参考手册**（按主题查）：
+构建和运行（需要 .NET 10 SDK），构建完成后各组件工程会在 `bin/<配置>/net10.0/` 下生成 `.zip`，可以直接上传到面板：
 
-- [消息与插件](docs/reference/plugin.md)：消息类型清单、平台消息、DemoPlugin
-- [代理实现](docs/reference/proxy.md)：消息模型、分发链路、QQ / OneBot / GsCore
-- [清单与打包](docs/reference/package.md)：`Meta.json`、依赖、NuGet、打包安装
-- [接口与 API](docs/reference/api.md)：接口表、`IRegister`、`ComponentApi`、http、证书
-- [运行与构建](docs/reference/runtime.md)：工程结构、运行目录、启停重载、面板接口、已知限制
+```bash
+dotnet build PlugBotSharp.slnx
+dotnet run --project PlugBotSharp
+```

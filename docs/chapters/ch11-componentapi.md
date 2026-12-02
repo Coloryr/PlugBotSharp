@@ -117,7 +117,7 @@ register.RegisterHttpPath(async ctx =>
 ```
 
 ```bash
-curl http://127.0.0.1:10000/api/echo
+curl http://127.0.0.1:10001/api/echo
 ```
 
 - 路径 `/api/{组件id}` 是公开的，别把 token、密码放进去

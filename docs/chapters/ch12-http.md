@@ -14,7 +14,7 @@
 - 同一个路径重复注册会覆盖，后注册的生效
 - 路径是**公开的**，不需要登录，谁都能访问
 - 组件禁用 / 卸载时，它注册的接口会自动移除
-- 端口跟面板一致（默认 `127.0.0.1:10000`），要对外就配证书走 https 或加反向代理
+- 组件接口是独立端口（默认 `127.0.0.1:10001`），面板在 `10000`；要对外就配证书走 https 或加反向代理
 
 ## 2. 注册和取消
 
@@ -230,7 +230,7 @@ public class AlertObj
 调用：
 
 ```bash
-curl -X POST "http://127.0.0.1:10000/api/alert?token=change-me" ^
+curl -X POST "http://127.0.0.1:10001/api/alert?token=change-me" ^
   -H "Content-Type: application/json" ^
   -d "{\"group\":\"123456\",\"text\":\"CPU 90%\"}"
 ```

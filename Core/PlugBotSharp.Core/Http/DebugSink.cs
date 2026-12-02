@@ -57,11 +57,13 @@ internal static class DebugSink
     /// </summary>
     /// <param name="message">要发出的消息</param>
     /// <param name="source">谁发的，组件 id 或者 代理/uuid</param>
-    public static void Capture(BaseMessage message, string source = "")
+    /// <param name="uuid">发往哪个实例，调试注入时是假 uuid</param>
+    /// <param name="proxyId">代理组件 id，用来找 RawMessage 的渲染器</param>
+    public static void Capture(BaseMessage message, string source = "", Guid uuid = default, string proxyId = "")
     {
         foreach (var item in Flatten(message))
         {
-            CaptureOne(item, source);
+            CaptureOne(item, source, uuid, proxyId);
         }
     }
 
@@ -92,7 +94,9 @@ internal static class DebugSink
     /// </summary>
     /// <param name="message">要发出的消息</param>
     /// <param name="source">谁发的</param>
-    private static void CaptureOne(BaseMessage message, string source)
+    /// <param name="uuid">发往哪个实例</param>
+    /// <param name="proxyId">代理组件 id</param>
+    private static void CaptureOne(BaseMessage message, string source, Guid uuid, string proxyId)
     {
         var seq = ++s_seq;
         string? mime = null;
@@ -107,7 +111,8 @@ internal static class DebugSink
             }
         }
 
-        var reply = new CapturedReply(seq, message.Type.ToString(), Describe(message), mime, source, DateTime.Now);
+        var reply = new CapturedReply(seq, message.Type.ToString(), Describe(message), mime, source, DateTime.Now,
+            RawMessageView.Render(message, uuid, proxyId));
 
         lock (s_lock)
         {
@@ -186,4 +191,5 @@ internal static class DebugSink
 /// <param name="PreviewMime">图片的 mime，非空表示可以取预览</param>
 /// <param name="Source">谁发的</param>
 /// <param name="Time">时间</param>
-internal sealed record CapturedReply(long Seq, string Type, string Text, string? PreviewMime, string Source, DateTime Time);
+internal sealed record CapturedReply(long Seq, string Type, string Text, string? PreviewMime, string Source,
+    DateTime Time, string? RawHtml = null);

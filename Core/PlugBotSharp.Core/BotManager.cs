@@ -8,6 +8,7 @@ using PlugBotSharp.Core.Components;
 using PlugBotSharp.Core.Configs;
 using PlugBotSharp.Core.Http;
 using PlugBotSharp.Core.Nuget;
+using PlugBotSharp.Core.Storage;
 
 namespace PlugBotSharp.Core;
 
@@ -71,6 +72,11 @@ public static class BotManager
 
     private static bool s_loaded;
     private static bool s_stopped;
+
+    /// <summary>
+    /// 是否正在停止，停止过程中不再检查加载上下文回收
+    /// </summary>
+    internal static bool Stopping => s_stopped;
     private static bool s_logInited;
 
     /// <summary>
@@ -125,15 +131,21 @@ public static class BotManager
 
         var config = LoadConfig();
 
-        // 面板必须启用，端口为 0 直接退出
-        if (config.Port == 0)
+        // 面板和组件接口至少开一个
+        if (config.Port == 0 && config.ApiPort == 0)
         {
-            Logger.Error(BotLang.GetLang(BotLangKey.PanelRequired));
+            Logger.Error(BotLang.GetLang(BotLangKey.HttpAllDisabled));
             Environment.Exit(1);
         }
 
         StateManager.Load();
         StateRegistry.SetSaveInterval(config.StateSaveInterval);
+
+        // 消息库：收到和发出的消息都记下来，面板里能查
+        if (config.MessageHistory)
+        {
+            MessageStore.Init(Path.Combine(Path.GetDirectoryName(ConfigFile)!, "Messages.db"), true, config.MessageRetentionDays);
+        }
 
         NugetManager.Scan();
 
@@ -142,8 +154,9 @@ public static class BotManager
         ComponentManager.Start();
         InstanceManager.Start();
 
-        // 面板最后启动，这时组件和实例都已经就绪
-        HttpManager.Start(config.Port, config.Certificate, config.CertificatePassword);
+        // 两个 http 服务器最后启动，这时组件和实例都已经就绪
+        HttpManager.Start(config.Port, config.ApiPort, config.Certificate, config.CertificatePassword,
+            config.CertificateKey, config.CertificateReloadSeconds);
 
         // 控制台输出状态并开始接收指令
         ConsoleManager.PrintBanner();
@@ -178,6 +191,7 @@ public static class BotManager
                     HttpManager.Stop();
                     InstanceManager.Stop();
                     ComponentManager.Stop();
+                    MessageStore.Stop();
                     StateManager.Save();
                 }
                 finally

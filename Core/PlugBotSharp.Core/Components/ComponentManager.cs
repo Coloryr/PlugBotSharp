@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using PlugBotSharp.Api;
@@ -670,16 +671,40 @@ internal static class ComponentManager
             return;
         }
 
-        for (var i = 0; i < 10 && weak.IsAlive; i++)
+        // 组件里可能还有刚取消的后台任务在收尾，多试几次并留一点时间
+        for (var i = 0; i < 6 && weak.IsAlive; i++)
         {
-            GC.Collect();
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
             GC.WaitForPendingFinalizers();
+
+            if (weak.IsAlive)
+            {
+                Thread.Sleep(30);
+            }
         }
 
-        if (weak.IsAlive)
+        if (!weak.IsAlive)
         {
-            BotManager.Logger?.Warn(BotLang.GetLang(BotLangKey.ComponentUnloadPending, id));
+            return;
         }
+
+        // 进程正在退出，加载上下文收不收集已经无所谓，不用报警
+        if (BotManager.Stopping)
+        {
+            BotManager.Logger?.Debug(BotLang.GetLang(BotLangKey.ComponentUnloadStopping, id));
+
+            return;
+        }
+
+        // 调试器会保留加载上下文，这不是泄漏，别误报
+        if (Debugger.IsAttached)
+        {
+            BotManager.Logger?.Debug(BotLang.GetLang(BotLangKey.ComponentUnloadDebugger, id));
+
+            return;
+        }
+
+        BotManager.Logger?.Warn(BotLang.GetLang(BotLangKey.ComponentUnloadPending, id));
     }
 
     /// <summary>

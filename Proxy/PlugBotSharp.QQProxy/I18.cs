@@ -40,6 +40,18 @@ public enum ProxyLangKey
     TargetEmpty,
     CertNotFound,
 
+    WsConnect,
+    WsGatewayFail,
+    WsIdentify,
+    WsResume,
+    WsReady,
+    WsResumed,
+    WsReconnect,
+    WsInvalidSession,
+    WsHeartbeatTimeout,
+    WsClose,
+    WsError,
+
     TokenFail,
     TokenError,
 }
@@ -132,6 +144,29 @@ public static class ProxyLang
             case ProxyLangKey.CertNotFound:
                 return "找不到证书 {0}，检查 Certs 目录";
 
+            case ProxyLangKey.WsConnect:
+                return "连接网关 {0}";
+            case ProxyLangKey.WsGatewayFail:
+                return "获取网关地址失败";
+            case ProxyLangKey.WsIdentify:
+                return "发送登录鉴权";
+            case ProxyLangKey.WsResume:
+                return "恢复会话";
+            case ProxyLangKey.WsReady:
+                return "登录成功，开始接收事件";
+            case ProxyLangKey.WsResumed:
+                return "会话已恢复";
+            case ProxyLangKey.WsReconnect:
+                return "服务端要求重连";
+            case ProxyLangKey.WsInvalidSession:
+                return "会话失效，重新登录";
+            case ProxyLangKey.WsHeartbeatTimeout:
+                return "心跳超时，断开重连";
+            case ProxyLangKey.WsClose:
+                return "网关连接关闭 {0} {1}";
+            case ProxyLangKey.WsError:
+                return "网关异常 {0}";
+
             case ProxyLangKey.TokenFail:
                 return "获取凭证失败 {0} {1}";
             case ProxyLangKey.TokenError:
@@ -216,6 +251,29 @@ public static class ProxyLang
                 return "No target channel, message skipped";
             case ProxyLangKey.CertNotFound:
                 return "Cert {0} not found, check the Certs folder";
+
+            case ProxyLangKey.WsConnect:
+                return "Connect gateway {0}";
+            case ProxyLangKey.WsGatewayFail:
+                return "Get gateway url failed";
+            case ProxyLangKey.WsIdentify:
+                return "Send identify";
+            case ProxyLangKey.WsResume:
+                return "Resume session";
+            case ProxyLangKey.WsReady:
+                return "Ready, receiving events";
+            case ProxyLangKey.WsResumed:
+                return "Session resumed";
+            case ProxyLangKey.WsReconnect:
+                return "Server asked to reconnect";
+            case ProxyLangKey.WsInvalidSession:
+                return "Invalid session, identify again";
+            case ProxyLangKey.WsHeartbeatTimeout:
+                return "Heartbeat timeout, reconnecting";
+            case ProxyLangKey.WsClose:
+                return "Gateway closed {0} {1}";
+            case ProxyLangKey.WsError:
+                return "Gateway error {0}";
 
             case ProxyLangKey.TokenFail:
                 return "Get token failed {0} {1}";

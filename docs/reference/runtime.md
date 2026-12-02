@@ -11,6 +11,7 @@
 | `Lib/` | `PlugBotSharp.OneBotLib` | OneBot 11 消息段模型和 `BaseMessage` 转换、平台专属消息段 |
 | `Lib/` | `PlugBotSharp.KookLib` | KOOK 报文模型、网关 / 发消息接口和 `BaseMessage` 转换 |
 | `Lib/` | `PlugBotSharp.DiscordLib` | Discord 报文模型、网关 / 发消息接口和 `BaseMessage` 转换 |
+| `Lib/` | `PlugBotSharp.GitHubLib` | GitHub webhook 模型、验签、issue 评论接口 |
 | `Plugin/` | `DemoPlugin` | 示例插件：演示消息事件、各类消息体和面板配置 |
 | `Proxy/` | `ProxyDemo` | 示例代理：演示怎么把外部 http 消息转给插件、再把回复发回去 |
 | `Proxy/` | `PlugBotSharp.QQProxy` | 官方 QQ 通信代理组件，依赖 `qqlib` |
@@ -18,13 +19,14 @@
 | `Proxy/` | `PlugBotSharp.GsCoreProxy` | gsuid_core 通信代理组件（id `gscoreproxy`） |
 | `Proxy/` | `PlugBotSharp.KookProxy` | KOOK 通信代理组件（id `kookproxy`），依赖 `kooklib` |
 | `Proxy/` | `PlugBotSharp.DiscordProxy` | Discord 通信代理组件（id `discordproxy`），依赖 `discordlib` |
+| `Proxy/` | `PlugBotSharp.GitHubProxy` | GitHub Webhook 代理组件（id `githubproxy`），依赖 `githublib` |
 | 根目录 | `PlugBotSharp` | 启动入口，运行目录为程序所在目录 |
 | 根目录 | `PlugBotSharp.Web` | Vue 3 + Vite 管理面板 |
 | 根目录 | `PlugBotSharp.Tests` | xUnit 测试 |
 | `build/` | `MetaGen` | 从 `Meta.cs` 生成 `Meta.json` 的工具（可打包成 NuGet） |
 | `build/` | `ComponentPackage.targets` | 组件打包：生成清单并把清单里声明的 dll 打成一个 zip |
 
-许可：`PlugBotSharp`（启动器）、`PlugBotSharp.Core`、`PlugBotSharp.Web`、`PlugBotSharp.Tests` 是 AGPL-3.0-or-later；`PlugBotSharp.Api` 是 MIT；`QQLib` / `OneBotLib` / `KookLib` / `DiscordLib` 和五个代理是 Apache-2.0；`DemoPlugin` / `DemoLib` / `ProxyDemo` 是 MIT。
+许可：`PlugBotSharp`（启动器）、`PlugBotSharp.Core`、`PlugBotSharp.Web`、`PlugBotSharp.Tests` 是 AGPL-3.0-or-later；`PlugBotSharp.Api` 是 MIT；`QQLib` / `OneBotLib` / `KookLib` / `DiscordLib` / `GitHubLib` 和六个代理是 Apache-2.0；`DemoPlugin` / `DemoLib` / `ProxyDemo` 是 MIT。
 
 `PlugBotSharp.Core` 内部按职责分目录，命名空间还是 `PlugBotSharp.Core`，组件里的 `using` 不用改：
 
@@ -45,7 +47,7 @@ dotnet build PlugBotSharp.slnx
 dotnet test PlugBotSharp.Tests
 ```
 
-构建完 `PlugBotSharp/bin/Debug/net10.0` 就是一个**完整的运行目录**：宿主 dll 在根上，八个组件已经解压到 `Components/{组件id}`，直接双击 `PlugBotSharp.exe` 就能跑（启动工程的 `DeployComponents` 目标负责解压，组件只参与构建、不进引用）。
+构建完 `PlugBotSharp/bin/Debug/net10.0` 就是一个**完整的运行目录**：宿主 dll 在根上，全部组件已经解压到 `Components/{组件id}`，直接双击 `PlugBotSharp.exe` 就能跑（启动工程的 `DeployComponents` 目标负责解压，组件只参与构建、不进引用）。
 
 这个目录同时就是运行目录，`Nugets`、`Configs`（面板账户、组件配置）、`Instances`、`Config.json`、`Logs` 都是运行时数据。构建只覆盖解压 `Components/{组件id}`，不删这些目录，所以重新构建、重启都不会丢账户，也不会重新下载 NuGet 包。
 
@@ -54,7 +56,8 @@ dotnet test PlugBotSharp.Tests
 ## 运行目录
 
 ```
-Config.json                    面板端口、证书、状态落盘间隔
+Config.json                    面板端口、组件接口端口、证书、状态落盘间隔、消息保留
+Messages.db                    本地消息库（SQLite），面板「消息」页查询
 Components/{组件id}/            装好的组件，Meta.json + dll
 Instances/{实例uuid}/          实例定义和实例配置
 Configs/                       账户、会话、组件启用状态、组件配置
@@ -62,6 +65,8 @@ Certs/                         证书
 Nugets/                        自动补全的 NuGet 包
 Logs/yyyy-MM-dd.log            文件日志
 ```
+
+消息库会去重：同一条平台消息被多个代理同时收到（比如 QQ 和桥接的 GsCore），或者收到后被原样转发到另一个代理时，只记一条。判断依据是方向、会话、内容和平台消息 id：有 id 时窗口 10 分钟，没有 id 时窗口 3 秒；不同代理几乎同时收到同一条消息时，5 秒内再按内容兜一次。
 
 ## 启停与重载
 
@@ -77,9 +82,21 @@ Logs/yyyy-MM-dd.log            文件日志
 
 - 组件的启用状态记在 `Configs/ComponentState.json`，实例的记在 `Configs/InstanceState.json`，重启后按记录恢复
 - 依赖不满足的组件会被标记成 `blocked`，不能启用，面板上显示「依赖缺失」
+- 停止进程时不检查加载上下文回收；调试器附加时加载上下文会被调试器保留，日志里只记调试信息
 - 卸载 / 禁用都不改磁盘，重启后还是会加载回来
 
-## 面板 HTTP 接口
+## HTTP 服务器
+
+面板和组件接口是两个独立的服务器，各自监听端口，默认都开：
+
+| 服务器 | 端口 | 内容 |
+| --- | --- | --- |
+| 管理面板 | `Port`，默认 10000 | 面板页面、登录、`/api/admin/**`、调试接口 |
+| 组件接口 | `ApiPort`，默认 10001 | 组件 / 代理 / 实例通过 `RegisterHttpPath` 注册的接口 |
+
+两个服务器都只监听 `127.0.0.1`，要对外用反向代理；证书共用 `Certificate`，支持 pfx 和 pem，按 `CertificateReloadSeconds` 定时检查文件更新并热替换，续期后不用重启。端口填 `0` 表示不启动，两个都填 0 会直接退出。
+
+面板接口：
 
 | 路径 | 说明 |
 | --- | --- |
@@ -92,7 +109,19 @@ Logs/yyyy-MM-dd.log            文件日志
 | `POST /api/admin/components/{id}/reload` | 重载组件配置 |
 | `GET/POST /api/admin/instances/{uuid}/config` | 实例设置项，同上 |
 | `POST /api/admin/instances/{uuid}/reload` | 重载实例配置 |
-| `/api/{组件id}` | 组件自己注册的接口（公开） |
+| `GET /api/admin/messages` | 消息记录，参数 `page` / `pageSize` / `direction` / `component` / `instance` / `type` / `keyword` / `from` / `to` |
+| `GET /api/admin/components/{id}/panel` | 代理的自定义面板（`IPanelView`） |
+| `POST /api/admin/components/{id}/panel/{key}` | 执行代理面板操作，请求体是 JSON 参数 |
+| `GET /api/admin/instances/{uuid}/panel` | 实例的自定义面板 |
+| `POST /api/admin/instances/{uuid}/panel/{key}` | 执行实例面板操作 |
+
+组件接口（组件接口端口）：
+
+| 路径 | 说明 |
+| --- | --- |
+| `/api/{组件id}` | 插件 / 代理注册的接口（公开） |
+| `/api/{组件id}/{实例uuid}` | 实例注册的接口（公开） |
+| `GET /api/status` | 基础状态，和面板的一致 |
 
 响应统一为 `{ "ok": bool, "message": string, "data": any }`。
 

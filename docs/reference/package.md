@@ -73,7 +73,7 @@ public static class Meta
 
 `RegisterHttpPath` 的路径由组件 id 决定（实例再加 uuid），所以：
 
-- 插件 / 代理：`/api/{组件id}`
+- 插件 / 代理：`/api/{组件id}`（组件接口端口，默认 10001）
 - 实例：`/api/{组件id}/{实例uuid}`
 
 改组件 id 等于改接口地址，已经在用的回调地址要一起改。

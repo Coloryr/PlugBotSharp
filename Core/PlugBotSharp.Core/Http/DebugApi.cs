@@ -115,6 +115,7 @@ internal static class DebugApi
                 {
                     type = x.Message.Type.ToString(),
                     text = DebugSink.Describe(x.Message),
+                    rawHtml = RawMessageView.Render(x.Message, message.Uuid, message.Id),
                     source = x.Source
                 })
                 .ToList()
@@ -142,6 +143,7 @@ internal static class DebugApi
                 x.Seq,
                 x.Type,
                 x.Text,
+                x.RawHtml,
                 x.PreviewMime,
                 x.Source,
                 time = x.Time.ToString("HH:mm:ss")

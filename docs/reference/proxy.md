@@ -185,7 +185,7 @@ var replies = _dispatch?.Dispatch(message) ?? [];
 装好 `ProxyDemo.zip`、启用组件、建一个实例，然后：
 
 ```bash
-curl -X POST http://127.0.0.1:10000/api/proxydemo/{实例uuid} ^
+curl -X POST http://127.0.0.1:10001/api/proxydemo/{实例uuid} ^
   -H "Content-Type: application/json" ^
   -d "{\"senderType\":\"group\",\"sender\":\"u1\",\"target\":\"g1\",\"text\":\"/text\"}"
 ```
@@ -226,7 +226,10 @@ curl -X POST http://127.0.0.1:10000/api/proxydemo/{实例uuid} ^
 - 小程序（`miniapp/`）是客户端 SDK 文档，没有 HTTP 接口，不在 `QQLib` 里
 - 群消息：`SenderType = Group`、`Sender = member_openid`、`Target = group_openid`、`ReplyId = 平台消息 id`；单聊 `Target` 为空，回复时用 `Sender`
 - 回复走被动回复：带 `msg_id` 和按消息 id 自增的 `msg_seq`，群里发到 `v2/groups/{group_openid}/messages`，单聊发到 `v2/users/{openid}/messages`
-- `HookType` 三种：`WebHook` 注册到宿主（`/api/qqproxy/{实例uuid}`）；`WebHost` 自己起 Kestrel，监听实例配置里的 `Port`；`WebSocket` 还没实现
+- `HookType` 三种：`WebHook` 注册到组件接口服务器（`{组件接口地址}/api/qqproxy/{实例uuid}`，默认端口 10001）；`WebHost` 自己起 Kestrel，监听实例配置里的 `Port`；`WebSocket` 连官方网关收事件（发消息仍走 http）
+- WebSocket 模式：`GET /gateway` 拿地址，收到 `op 10` 按 `heartbeat_interval` 起心跳，发 `op 2` Identify（`token` 是 `QQBot {AccessToken}`，`intents` 取实例配置，`shard` 固定 `[0,1]`）；断线重连发 `op 6` Resume（带 `session_id` 和最新 `s`），`op 7` / `op 9` 会断开重连，心跳 6 秒没 `op 11` 也重连
+- 网关下发的 `t` / `d` 直接塞进 `BaseMessageObj`，和 webhook 走同一个 `QQEventParser`，所以群事件、频道事件、频道消息的处理逻辑完全共用
+- `Intents` 默认 `33554433`（`GROUP_AND_C2C_EVENT` + `GUILDS`），频道消息要再按需加 `1<<30`
 
 ### OneBot 代理
 
@@ -279,6 +282,19 @@ curl -X POST http://127.0.0.1:10000/api/proxydemo/{实例uuid} ^
 - 发消息走 `POST /channels/{channel_id}/messages`，回复带 `message_reference`；`allowed_mentions.parse` 默认是空的，不会误 @ 人
 - 单条消息上限 2000 字符，超了会截断并记日志；`ListMessage` 逐条发
 - 机器人自己发的消息（`author.bot`）直接丢掉；`Intents` 默认 `37377`（GUILDS + GUILD_MESSAGES + DIRECT_MESSAGES + MESSAGE_CONTENT），要成员事件得在开发者后台开 GUILD_MEMBERS 再把位加上（+2）
+
+### GitHub 代理
+
+不连聊天平台，只收 GitHub 的 webhook：
+
+- 实例启用后 webhook 地址是 `{组件接口地址}/api/githubproxy/{实例uuid}`（默认 `http://127.0.0.1:10001`），在仓库 Settings → Webhooks 里填这个地址，Content type 选 `application/json`
+- 配了 `Secret` 就校验 `X-Hub-Signature-256`（HMAC-SHA256，`sha256=` 前缀），校验失败返回 403；没配就跳过验签，只建议内网用
+- 收到事件先回 200（GitHub 只看状态码），再解析 `X-GitHub-Event` / `X-GitHub-Delivery` 和报文，转成 `ProxyMessage`：
+  - `SenderType = Any`，`Sender` 是 sender.login，`Target` 是 `owner/repo`，`ReplyId` 是 issue / PR 编号（push 这类没有编号的事件为空）
+  - `Message` 是 `RawEventMessage`，`Name` 是 `github.<事件名>`（如 `github.push`、`github.issue_comment`），`Payload` 是原始 JSON，`EventId` 是投递 id
+- 插件可以直接读 `Payload`，也可以用 `GitHubLib` 的 `GitHubEvent.Parse` 拿到仓库、触发者、action 和编号
+- 插件返回的消息默认发成对应 issue / pull request 的评论（`CommentOnReply`，需要配 `Token`）；没有编号的事件只记日志不发送
+- `QQLib` 之外，这个 lib 还提供 `GitHubApi.GetRepositoryAsync` 和 `GitHubApi.CreateIssueCommentAsync`
 
 ### GsCore 代理
 

@@ -1,10 +1,12 @@
+using System.Text.Json.Nodes;
 using NLog;
 using PlugBotSharp.Api.Configs;
 using PlugBotSharp.Api;
+using PlugBotSharp.Api.Messages;
 
 namespace PlugBotSharp.QQProxy;
 
-public class ProxyMain : IBaseProxy
+public class ProxyMain : IBaseProxy, IPanelView, IRawMessageView
 {
     /// <summary>
     /// 组件配置文件，放在 Configs/qq 下
@@ -135,6 +137,91 @@ public class ProxyMain : IBaseProxy
     public bool Unload()
     {
         return true;
+    }
+
+    /// <inheritdoc/>
+    public string? Render(RawMessage message)
+    {
+        return QQMessageView.Render(message);
+    }
+
+    /// <inheritdoc/>
+    public List<PanelView> GetPanelView()
+    {
+        return
+        [
+            new PanelView
+            {
+                Kind = "generic",
+                Title = "组件操作",
+                Description = "组件级操作，具体实例的设置在实例设置页里",
+                Buttons =
+            [
+                new PanelButton
+                {
+                    Key = "info",
+                    Name = "组件信息",
+                    Description = "显示 QQ 代理的版本、配置和实例数量"
+                },
+                new PanelButton
+                {
+                    Key = "reload-instances",
+                    Name = "重连全部",
+                    Description = "重新加载这个代理下的所有实例，正在进行的消息会中断",
+                    Style = "danger",
+                    Confirm = true
+                }
+                ]
+            }
+        ];
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelResult> InvokePanelAction(string key, JsonNode? argument = null)
+    {
+        switch (key)
+        {
+            case "info":
+                return Task.FromResult(Info());
+            case "reload-instances":
+                return Task.FromResult(ReloadInstances());
+            default:
+                return Task.FromResult(PanelResult.Fail("未知按钮：" + key));
+        }
+    }
+
+    /// <summary>
+    /// 组件信息和实例数量
+    /// </summary>
+    private PanelResult Info()
+    {
+        var instances = ComponentApi.GetInstances().Where(x => x.Proxy == Meta.Info.Id).ToList();
+        var enabled = instances.Count(x => x.Enabled);
+
+        return PanelResult.Success(
+            $"QQ 代理 {Meta.Info.Version}，实例 {instances.Count} 个（运行中 {enabled}），" +
+            $"凭证提前 {TokenRefreshAhead} 秒刷新，回调报文记录{(LogPayload ? "已开启" : "已关闭")}");
+    }
+
+    /// <summary>
+    /// 重连这个代理下的所有实例
+    /// </summary>
+    private PanelResult ReloadInstances()
+    {
+        var instances = ComponentApi.GetInstances()
+            .Where(x => x.Proxy == Meta.Info.Id && x.Enabled)
+            .ToList();
+
+        if (instances.Count == 0)
+        {
+            return PanelResult.Fail("没有运行中的实例");
+        }
+
+        var ok = instances.Count(x => ComponentApi.ReloadInstance(x.Uuid));
+
+        return ok == instances.Count
+            ? PanelResult.Success($"已重连 {ok} 个实例")
+            : PanelResult.Fail($"重连 {ok}/{instances.Count} 个实例，其余失败，看日志");
     }
 
     /// <summary>

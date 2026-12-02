@@ -245,14 +245,96 @@ dotnet build Proxy/EchoProxy/EchoProxy.csproj
 产物 `EchoProxy.zip`，装进面板 → 启用组件 → 新建实例 → 调用实例的 http 路径：
 
 ```bash
-curl -X POST http://127.0.0.1:10000/api/echoproxy/{实例uuid} ^
+curl -X POST http://127.0.0.1:10001/api/echoproxy/{实例uuid} ^
   -H "Content-Type: application/json" ^
   -d "{\"sender\":\"u1\",\"target\":\"g1\",\"text\":\"/text\"}"
 ```
 
 能看到插件回的文本就说明「收 → 转 → 发」全通了。
 
-## 9. 常见坑
+## 9. 自定义面板
+
+设置页除了配置表单，还能显示代理 / 实例自己的面板：实现 `IPanelView`，`GetPanelView()` 返回一组视图。设置页的 tab 里第一个固定是「配置」，后面按返回顺序排列，用 `Title` 当 tab 名。
+
+```csharp
+public class EchoProxy : IBaseProxy, IPanelView
+{
+    private int _count;
+
+    public List<PanelView> GetPanelView() =>
+    [
+        new PanelView
+        {
+            Kind = "generic",
+            Title = "回声",
+            Description = "演示自定义面板",
+            Buttons =
+            [
+                new PanelButton { Key = "ping", Name = "发一条测试", Description = "打一条日志" }
+            ]
+        }
+    ];
+
+    public Task<PanelResult> InvokePanelAction(string key, JsonNode? argument = null)
+    {
+        if (key != "ping")
+        {
+            return Task.FromResult(PanelResult.Fail("未知操作"));
+        }
+
+        _count++;
+
+        return Task.FromResult(PanelResult.Success($"已发送 {_count} 次"));
+    }
+}
+```
+
+实例实现同一个接口就是实例级面板，配置页和实例页都会显示。返回的 `Data`、传入的 `argument` 都是 `JsonNode`，格式自己定；一个对象可以返回多个视图，设置页会按顺序生成 tab，比如 QQ 实例分成「机器人信息」「单聊面板」「群聊面板」「频道面板」「群私信面板」「连接」。
+
+### 直接返回 HTML
+
+`Html` 比按钮更自由：面板把 HTML 放进沙箱 iframe，脚本可以调 `panelAction(key, argument)`，返回 Promise：
+
+```csharp
+public List<PanelView> GetPanelView() =>
+[
+    new PanelView
+    {
+        Title = "HTML 面板",
+        Html = """
+        <button id="btn">点我</button>
+        <p id="msg"></p>
+        <script>
+          document.getElementById('btn').onclick = function () {
+            panelAction('hello', { name: 'test' }).then(function (r) {
+              document.getElementById('msg').textContent = r.message;
+            });
+          };
+        </script>
+        """
+    }
+];
+
+public Task<PanelResult> InvokePanelAction(string key, JsonNode? argument = null)
+{
+    var name = argument?["name"]?.GetValue<string>() ?? "";
+
+    return Task.FromResult(PanelResult.Success($"你好，{name}"));
+}
+```
+
+iframe 是 `sandbox="allow-scripts"`，拿不到宿主页面的 cookie 和 DOM，只能通过 `panelAction` 和后端通信。HTML 里的平台数据要自己转义。
+
+`PlugBotSharp.QQProxy` 的实例面板用的是 `qq.panels` 视图，直接管理 QQ 开放平台的指令面板；`ProxyDemo` 里有一个最小的 HTML 面板示例。
+
+面板的远程接口：
+
+| 接口 | 说明 |
+| --- | --- |
+| `GET /api/admin/{components/{id} \| instances/{uuid}}/panel` | 取面板视图列表，第一个 tab 是配置 |
+| `POST /api/admin/{components/{id} \| instances/{uuid}}/panel/{key}` | 执行操作，请求体是 JSON 参数 |
+
+## 10. 常见坑
 
 | 现象 | 原因 |
 | --- | --- |

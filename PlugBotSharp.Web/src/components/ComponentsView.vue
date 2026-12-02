@@ -2,8 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from '../api'
 import { notify } from '../toast'
-import ConfigDialog from './ConfigDialog.vue'
 import InstallDialog from './InstallDialog.vue'
+import PanelButtons from './PanelButtons.vue'
 import StateChips from './StateChips.vue'
 
 const items = ref([])
@@ -13,7 +13,6 @@ const filter = ref('all')
 const keyword = ref('')
 const busy = ref('')
 const installing = ref(false)
-const configTarget = ref(null)
 
 const typeName = { Plugin: '插件', Proxy: '代理', Lib: '运行库' }
 const stateName = { enabled: '运行中', disabled: '已禁用', loaded: '已加载', unloaded: '未加载', blocked: '依赖缺失' }
@@ -71,6 +70,14 @@ async function act(item, action, label) {
     busy.value = ''
     await refresh()
   }
+}
+
+/**
+ * 打开组件设置页
+ * @param {object} item 组件
+ */
+function openConfig(item) {
+  location.hash = 'config/component/' + encodeURIComponent(item.id)
 }
 
 /**
@@ -140,6 +147,7 @@ onBeforeUnmount(() => {
           <th>类型</th>
           <th>版本</th>
           <th>状态</th>
+          <th>自定义</th>
           <th class="right">操作</th>
         </tr>
       </thead>
@@ -159,6 +167,14 @@ onBeforeUnmount(() => {
           <td class="mono">{{ item.version || '-' }}</td>
           <td>
             <span class="state" :class="item.state">{{ stateName[item.state] || item.state }}</span>
+          </td>
+          <td class="panel-cell">
+            <PanelButtons
+              :buttons="item.buttons || []"
+              :path="'admin/components/' + encodeURIComponent(item.id)"
+              :busy="busy"
+              @done="refresh"
+            />
           </td>
           <td class="actions">
             <button
@@ -186,7 +202,7 @@ onBeforeUnmount(() => {
               v-if="item.type !== 'Lib' && item.loaded"
               class="btn"
               :disabled="!!busy"
-              @click="configTarget = item"
+              @click="openConfig(item)"
             >
               设置
             </button>
@@ -207,16 +223,5 @@ onBeforeUnmount(() => {
     </table>
 
     <InstallDialog :open="installing" @close="installing = false" @installed="refresh" />
-
-    <ConfigDialog
-      :open="!!configTarget"
-      title="组件设置"
-      :sub="configTarget ? `${configTarget.name || configTarget.id}（${configTarget.id}）` : ''"
-      note="保存后自动重载组件配置"
-      :path="configTarget ? `admin/components/${encodeURIComponent(configTarget.id)}/config` : ''"
-      :reload-path="configTarget ? `admin/components/${encodeURIComponent(configTarget.id)}/reload` : ''"
-      @close="configTarget = null"
-      @done="refresh"
-    />
   </section>
 </template>

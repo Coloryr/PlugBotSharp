@@ -12,6 +12,8 @@ const uptime = computed(() => props.overview?.uptime ?? '-')
 const components = computed(() => props.overview?.components ?? {})
 const instances = computed(() => props.overview?.instances ?? {})
 
+const apiAddress = computed(() => props.overview?.apiAddress || '未启用')
+
 const componentItems = computed(() => props.overview?.componentItems ?? [])
 const instanceItems = computed(() => props.overview?.instanceItems ?? [])
 
@@ -106,6 +108,7 @@ function shortUuid(uuid) {
     <StatCard label="组件" :value="components.total ?? '-'" :hint="componentHint" />
     <StatCard label="插件 / 代理 / 运行库" :value="`${components.plugins ?? 0} / ${components.proxies ?? 0} / ${components.libs ?? 0}`" hint="按类型统计" />
     <StatCard label="实例" :value="instances.total ?? '-'" :hint="instanceHint" />
+    <StatCard class="address-card" label="组件接口" :value="apiAddress" hint="组件和代理注册的接口地址" />
     <StatCard label="核心版本" :value="version" hint="PlugBotSharp.Core" />
   </div>
 

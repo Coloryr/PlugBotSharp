@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <PackageReference Include="NLog" Version="6.2.2" />
     <ProjectReference Include="..\PlugBotSharp.Api\PlugBotSharp.Api.csproj" />
   </ItemGroup>

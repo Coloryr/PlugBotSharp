@@ -14,10 +14,63 @@
 | `IBaseProxy` | 代理 | 在 `IComponent` 上加 `RegisterEventHook` `CreateInstance()` `Reload(IProxyInstasnce)` |
 | `IProxyInstasnce` | 代理实例 | 在 `IBaseComponent` 上加 `Init(path, uuid)` `RegisterEventHook` `Tick()` `SendAsync` |
 | `IBaseLib` | 运行库 | `Init` `Load` `Unload` |
+| `IPanelView` | 代理 / 实例（可选） | `GetPanelView()` 返回 `List<PanelView>`，设置页按顺序生成 tab |
+| `IRawMessageView` | 代理（可选） | `Render(RawMessage)`，调试面板里把直通消息渲染成 HTML |
 
 - 启停方法都是同步的 `bool`，`Reload`、`UpdateMap`、`RegisterEventHook` 返回 `void`
 - `ConfigMap` 返回当前配置项，`UpdateMap` 收面板提交的同一批配置项，插件和代理都有
 - 生命周期（`Init → Load → …`）见 [README 的生命周期](../README.md#生命周期)
+
+## 自定义面板
+
+代理和实例都可以实现 `IPanelView`，`GetPanelView()` 返回一组视图。设置页第一个 tab 固定是配置，后面的 tab 按返回顺序排列，用 `Title` 当 tab 名：
+
+```csharp
+public List<PanelView> GetPanelView() =>
+[
+    new PanelView
+    {
+        Kind = "generic",
+        Title = "连接",
+        Description = "重连、刷新凭证这类操作",
+        Buttons =
+        [
+            new PanelButton { Key = "reconnect", Name = "重新连接", Style = "danger", Confirm = true }
+        ]
+    },
+    new PanelView
+    {
+        Kind = "qq.panels",
+        Title = "指令面板"
+    }
+];
+
+public async Task<PanelResult> InvokePanelAction(string key, JsonNode? argument = null)
+{
+    if (key != "reconnect")
+    {
+        return PanelResult.Fail("未知操作");
+    }
+
+    await ReconnectAsync();
+
+    return PanelResult.Success("已重连");
+}
+```
+
+- `Title` 是 tab 名字，留空时显示「面板 N」；顺序就是 tab 顺序
+- `Kind` 是网页端选组件的依据：`generic` 只显示按钮，`qq.panels` 是 QQ 指令面板，`qq.bot` 是机器人信息
+- `Buttons` 所有视图都能带，点了调 `InvokePanelAction`，`Message` 显示在面板上
+- `Data` 和 `argument` 都是 JSON，具体格式由视图约定；比如 `qq.panels` 用 `Data.scope` 指定单聊 / 群聊 / 频道 / 群私信
+- `Html` 填了优先渲染 HTML：面板放进沙箱 iframe，里面的脚本可以调 `panelAction(key, argument)`，返回 Promise，结果里带 `message` 和 `data`
+
+```html
+<button onclick="panelAction('hello', { name: 'test' }).then(r => alert(r.message))">
+  点我
+</button>
+```
+
+HTML 面板由组件自己生成，来自平台的数据要自己转义。
 
 ## 事件
 
@@ -26,7 +79,7 @@
 | 类别 | 方法 | 说明 |
 | --- | --- | --- |
 | 注册：把自己的东西暴露出去 | `RegisterPluginEvent(string eventId)` | 返回 `RaiseHandle`，事件全名 `[组件id]事件id`，别的组件按名字订阅 |
-| | `RegisterHttpPath(Func<HttpContext, Task>)` | 插件 / 代理是 `/api/{组件id}`，实例是 `/api/{组件id}/{实例uuid}` |
+| | `RegisterHttpPath(Func<HttpContext, Task>)` | 插件 / 代理是 `/api/{组件id}`，实例是 `/api/{组件id}/{实例uuid}`，挂在组件接口端口（默认 10001） |
 | 订阅：接收别人的事件 | `SubscribeMessage(Func<ProxyMessage, List<BaseMessage>>)` | 代理收到消息后调 `ProxyEventHandle.Dispatch(msg)`，返回值就是要回复的消息 |
 | | `SubscribeMessage(Func<MessageEvent, Task>)` | 长任务版：回调在后台跑，不阻塞代理，处理完 `await e.Reply(msg)` 把消息发回发起方 |
 | | `SubscribeProxy(Action<ProxyEvent>)` | 实例启用 / 停用时广播 `Started` / `Stopped` |
@@ -186,7 +239,7 @@ public void UpdateMap(Dictionary<string, ConfigMap> data)
 
 ```csharp
 // 只能在 RegisterEventHook 阶段注册
-register.RegisterHttpPath(HandleAsync);    // 插件 / 代理是 /api/{组件id}，实例是 /api/{组件id}/{实例uuid}
+register.RegisterHttpPath(HandleAsync);    // 挂在组件接口端口：插件 / 代理 /api/{组件id}，实例 /api/{组件id}/{实例uuid}
 
 static async Task HandleAsync(HttpContext ctx)
 {
@@ -297,4 +350,5 @@ Certs/
 - 名字或路径都解析不到时 `Start()` 返回 `false` 并记一条「找不到证书」日志，不会静默退回 http
 - 证书本身要带 Server Authentication 用途（IIS 导出的证书默认就带），否则 Kestrel 会拒绝启动
 - 想知道有哪些证书可用：`CertStore.Names()` 拿名字列表，`CertStore.List()` 拿带路径和密码的完整信息
+- 面板和组件接口服务器支持 pfx / pem，按 `CertificateReloadSeconds` 定时检查文件并热替换；`ServerOptions` 起的组件服务器仍只在启动时读一次证书，续期后要重载对应实例
 - 面板接口 `GET /api/admin/certs` 只返回名字和文件名，不会返回密码

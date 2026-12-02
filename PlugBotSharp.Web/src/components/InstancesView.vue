@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from '../api'
 import { notify } from '../toast'
-import ConfigDialog from './ConfigDialog.vue'
+import PanelButtons from './PanelButtons.vue'
 import StateChips from './StateChips.vue'
 
 const instances = ref([])
@@ -11,7 +11,6 @@ const loading = ref(false)
 const error = ref('')
 const busy = ref('')
 const form = ref({ proxy: '', name: '' })
-const configTarget = ref(null)
 
 const availableProxies = computed(() => proxies.value.filter(x => x.type === 'Proxy' && x.loaded && x.enabled))
 
@@ -92,6 +91,14 @@ async function act(item, action, label) {
 }
 
 /**
+ * 打开实例设置页
+ * @param {object} item 实例
+ */
+function openConfig(item) {
+  location.hash = 'config/instance/' + encodeURIComponent(item.uuid)
+}
+
+/**
  * 删除实例
  * @param {object} item 实例
  */
@@ -164,6 +171,7 @@ onBeforeUnmount(() => {
           <th>实例</th>
           <th>代理</th>
           <th>状态</th>
+          <th>自定义</th>
           <th class="right">操作</th>
         </tr>
       </thead>
@@ -178,6 +186,14 @@ onBeforeUnmount(() => {
           <td>
             <span class="state" :class="item.state">{{ stateName[item.state] || item.state }}</span>
           </td>
+          <td class="panel-cell">
+            <PanelButtons
+              :buttons="item.buttons || []"
+              :path="'admin/instances/' + item.uuid"
+              :busy="busy"
+              @done="refresh"
+            />
+          </td>
           <td class="actions">
             <button v-if="!item.loaded" class="btn" :disabled="!!busy" @click="act(item, 'load', '加载')">
               加载
@@ -191,7 +207,7 @@ onBeforeUnmount(() => {
               {{ item.enabled ? '禁用' : '启用' }}
             </button>
 
-            <button v-if="item.loaded" class="btn" :disabled="!!busy" @click="configTarget = item">设置</button>
+            <button v-if="item.loaded" class="btn" :disabled="!!busy" @click="openConfig(item)">设置</button>
             <button v-if="item.loaded" class="btn" :disabled="!!busy" @click="act(item, 'reload', '重载')">重载</button>
 
             <button class="btn danger" :disabled="!!busy" @click="remove(item)">删除</button>
@@ -199,15 +215,5 @@ onBeforeUnmount(() => {
         </tr>
       </tbody>
     </table>
-    <ConfigDialog
-      :open="!!configTarget"
-      title="实例设置"
-      :sub="configTarget ? `${configTarget.name || '未命名'}（${configTarget.uuid}）` : ''"
-      note="保存后自动重载实例配置"
-      :path="configTarget ? `admin/instances/${configTarget.uuid}/config` : ''"
-      :reload-path="configTarget ? `admin/instances/${configTarget.uuid}/reload` : ''"
-      @close="configTarget = null"
-      @done="refresh"
-    />
   </section>
 </template>

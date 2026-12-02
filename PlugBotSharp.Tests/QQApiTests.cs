@@ -251,6 +251,24 @@ public class QQApiTests
     }
 
     [Fact]
+    public void Gateway_url_is_parsed()
+    {
+        var obj = JsonSerializer.Deserialize("""
+            { "url": "wss://api.bot.qq.com/websocket/" }
+            """, QQJsonContext.Default.GatewayResObj)!;
+
+        Assert.Equal("wss://api.bot.qq.com/websocket/", obj.Url);
+    }
+
+    [Fact]
+    public void Websocket_intents_default_covers_group_and_guild_events()
+    {
+        var obj = new PlugBotSharp.QQProxy.InstanceDataObj();
+
+        Assert.Equal(33554433, obj.Intents);
+    }
+
+    [Fact]
     public void Share_link_result_is_parsed()
     {
         var obj = JsonSerializer.Deserialize("""

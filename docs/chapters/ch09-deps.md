@@ -29,6 +29,7 @@ Deps =
 | `onebotlib`（`PlugBotSharp.OneBotLib`） | OneBot 11/12 段模型、`OneBotSegment` |
 | `kooklib`（`PlugBotSharp.KookLib`） | KOOK 报文模型、网关和发消息接口、`KookMessage` 转换 |
 | `discordlib`（`PlugBotSharp.DiscordLib`） | Discord 报文模型、网关和发消息接口、`DiscordMessage` 转换 |
+| `githublib`（`PlugBotSharp.GitHubLib`） | GitHub webhook 模型、`GitHubSignature` 验签、issue 评论接口 |
 | `demolib`（`DemoLib`） | 示例运行库，演示 Lib 组件的写法 |
 
 用运行时库的两条规矩：

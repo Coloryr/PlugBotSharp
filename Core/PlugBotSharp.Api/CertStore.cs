@@ -47,7 +47,7 @@ public static class CertStore
     /// </summary>
     public static void Reload()
     {
-        if (string.IsNullOrEmpty(s_path))
+        if (string.IsNullOrEmpty(s_path) || !Directory.Exists(s_path))
         {
             return;
         }

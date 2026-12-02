@@ -11,6 +11,11 @@ internal class ConfigObj
     public ushort Port { get; set; } = 10000;
 
     /// <summary>
+    /// 组件接口端口，为 0 时不启动。面板和组件接口是两个独立的服务器
+    /// </summary>
+    public ushort ApiPort { get; set; } = 10001;
+
+    /// <summary>
     /// IIS 导出的 pfx 证书路径，填了就用 https，为空走 http
     /// </summary>
     public string Certificate { get; set; } = "";
@@ -21,9 +26,29 @@ internal class ConfigObj
     public string CertificatePassword { get; set; } = "";
 
     /// <summary>
+    /// pem 证书的私钥路径，不填时找证书同目录的 privkey.pem
+    /// </summary>
+    public string CertificateKey { get; set; } = "";
+
+    /// <summary>
+    /// 证书检查间隔（秒），续期工具换了文件后自动重新加载；0 表示只在启动时加载
+    /// </summary>
+    public int CertificateReloadSeconds { get; set; } = 3600;
+
+    /// <summary>
     /// 状态自动落盘的间隔（毫秒），最小 1000
     /// </summary>
     public int StateSaveInterval { get; set; } = 2000;
+
+    /// <summary>
+    /// 是否把收到和发出的消息记到本地消息库
+    /// </summary>
+    public bool MessageHistory { get; set; } = true;
+
+    /// <summary>
+    /// 消息保留天数，过期的每小时清一次；0 表示永久保留
+    /// </summary>
+    public int MessageRetentionDays { get; set; } = 7;
 }
 
 /// <summary>

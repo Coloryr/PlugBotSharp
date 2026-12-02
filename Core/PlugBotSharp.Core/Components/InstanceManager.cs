@@ -701,6 +701,8 @@ internal static class InstanceManager
                 }
 
                 ApiRegistry.Unregister(entry.Instance);
+                ServerRegistry.StopAll(entry.Instance);
+                StateRegistry.Remove(entry.Instance);
                 EventManager.Unregister(entry.Instance);
                 entry.Enabled = false;
             }
@@ -745,6 +747,8 @@ internal static class InstanceManager
                 }
 
                 ApiRegistry.Unregister(entry.Instance);
+                ServerRegistry.StopAll(entry.Instance);
+                StateRegistry.Remove(entry.Instance);
                 EventManager.Unregister(entry.Instance);
                 s_instances.TryRemove(entry.Uuid, out _);
             }

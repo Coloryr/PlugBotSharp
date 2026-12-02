@@ -62,6 +62,11 @@ public record InstanceDataObj
     /// 同一条消息最多被动回复几次，群主 / 管理员身份的机器人可以到 50
     /// </summary>
     public int PassiveLimit { get; set; } = 5;
+
+    /// <summary>
+    /// WebSocket 模式订阅的事件位，默认 GROUP_AND_C2C_EVENT | GUILDS
+    /// </summary>
+    public int Intents { get; set; } = 33554433;
 }
 
 /// <summary>

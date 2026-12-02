@@ -47,6 +47,18 @@ public record AppAccessTokenResObj
 }
 
 /// <summary>
+/// 网关地址
+/// </summary>
+public record GatewayResObj
+{
+    /// <summary>
+    /// websocket 地址
+    /// </summary>
+    [JsonPropertyName("url")]
+    public string? Url { get; set; }
+}
+
+/// <summary>
 /// 机器人详情
 /// </summary>
 public record BotInfoObj
@@ -1939,6 +1951,7 @@ public record AudioControlObj
 [JsonSerializable(typeof(QQGuildEventObj))]
 [JsonSerializable(typeof(QQGuildMessageObj))]
 [JsonSerializable(typeof(BotInfoObj))]
+[JsonSerializable(typeof(GatewayResObj))]
 [JsonSerializable(typeof(GuildListObj))]
 [JsonSerializable(typeof(List<GuildInfoObj>))]
 [JsonSerializable(typeof(GenerateUrlLinkObj))]
@@ -1993,6 +2006,13 @@ public record AudioControlObj
 [JsonSerializable(typeof(object))]
 [JsonSerializable(typeof(EditJoinApprovalStrategyWhitelistObj))]
 [JsonSerializable(typeof(EditJoinApprovalStrategyWhitelistResObj))]
+[JsonSerializable(typeof(PanelItemObj))]
+[JsonSerializable(typeof(PanelObj))]
+[JsonSerializable(typeof(PanelRecordObj))]
+[JsonSerializable(typeof(PanelListObj))]
+[JsonSerializable(typeof(CreatePanelObj))]
+[JsonSerializable(typeof(CreatePanelResObj))]
+[JsonSerializable(typeof(UpdatePanelObj))]
 public partial class QQJsonContext : JsonSerializerContext
 {
 

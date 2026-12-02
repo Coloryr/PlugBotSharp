@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -5,6 +7,7 @@ using PlugBotSharp.Api;
 using PlugBotSharp.Api.Configs;
 using PlugBotSharp.Core.Components;
 using PlugBotSharp.Core.Configs;
+using PlugBotSharp.Core.Storage;
 
 namespace PlugBotSharp.Core.Http;
 
@@ -23,6 +26,7 @@ internal static class AdminApi
 
         group.MapGet("/overview", Overview);
         group.MapGet("/certs", Certs);
+        group.MapGet("/messages", Messages);
         group.MapGet("/components", Components);
         // 转成 Delegate，避免被当成 RequestDelegate 丢掉返回值
         group.MapPost("/components/install", (Delegate)Install);
@@ -44,6 +48,12 @@ internal static class AdminApi
         group.MapPost("/instances/{uuid}/enable", EnableInstance);
         group.MapPost("/instances/{uuid}/disable", DisableInstance);
         group.MapDelete("/instances/{uuid}", DeleteInstance);
+
+        // 代理 / 实例的自定义面板
+        group.MapGet("/components/{id}/panel", ComponentPanel);
+        group.MapPost("/components/{id}/panel/{key}", (Delegate)RunComponentPanel);
+        group.MapGet("/instances/{uuid}/panel", InstancePanel);
+        group.MapPost("/instances/{uuid}/panel/{key}", (Delegate)RunInstancePanel);
     }
 
     /// <summary>
@@ -58,6 +68,8 @@ internal static class AdminApi
         {
             version = typeof(BotManager).Assembly.GetName().Version?.ToString(),
             startTime = BotManager.StartTime.ToString("yyyy-MM-dd HH:mm:ss"),
+            panelAddress = HttpManager.Address,
+            apiAddress = HttpManager.ApiAddress,
             uptime = (DateTime.Now - BotManager.StartTime).ToString(@"d\.hh\:mm\:ss"),
             components = new
             {
@@ -94,6 +106,86 @@ internal static class AdminApi
                 states = InstanceManager.GetStates(x.Uuid)
             }).ToList()
         });
+    }
+
+    /// <summary>
+    /// 消息记录：按方向、组件、实例、类型、关键字、时间段筛选，分页返回
+    /// </summary>
+    private static IResult Messages(HttpContext ctx)
+    {
+        var query = ctx.Request.Query;
+
+        var page = ParseInt(query["page"], 1);
+        var pageSize = ParseInt(query["pageSize"], 50);
+
+        var result = MessageStore.Query(new MessageQuery
+        {
+            Page = page,
+            PageSize = pageSize,
+            Direction = Text(query["direction"]),
+            Component = Text(query["component"]),
+            Instance = Text(query["instance"]),
+            Type = Text(query["type"]),
+            Keyword = Text(query["keyword"]),
+            From = ParseTime(query["from"], false),
+            To = ParseTime(query["to"], true)
+        });
+
+        return Ok(new
+        {
+            total = result.Total,
+            page,
+            pageSize,
+            enabled = MessageStore.Enabled,
+            items = result.Items.Select(x => new
+            {
+                x.Id,
+                time = x.Time.ToString("yyyy-MM-dd HH:mm:ss"),
+                x.Direction,
+                x.Component,
+                x.Instance,
+                x.SenderType,
+                x.Sender,
+                x.Target,
+                x.ReplyId,
+                x.Type,
+                x.Content
+            }).ToList()
+        });
+    }
+
+    /// <summary>
+    /// 取查询参数，空串当没填
+    /// </summary>
+    private static string? Text(Microsoft.Extensions.Primitives.StringValues value)
+    {
+        var text = value.ToString().Trim();
+
+        return text.Length == 0 ? null : text;
+    }
+
+    /// <summary>
+    /// 取整数查询参数
+    /// </summary>
+    private static int ParseInt(Microsoft.Extensions.Primitives.StringValues value, int fallback)
+    {
+        return int.TryParse(value.ToString(), out var number) ? number : fallback;
+    }
+
+    /// <summary>
+    /// 解析时间参数，支持 datetime-local 和日期
+    /// </summary>
+    private static DateTime? ParseTime(Microsoft.Extensions.Primitives.StringValues value, bool endOfDay)
+    {
+        var text = value.ToString().Trim();
+
+        if (text.Length == 0 || !DateTime.TryParse(text, out var time))
+        {
+            return null;
+        }
+
+        // 只填了日期时，结束时间取当天最后一毫秒
+        return endOfDay && text.Length <= 10 ? time.Date.AddDays(1).AddMilliseconds(-1) : time;
     }
 
     /// <summary>
@@ -347,7 +439,8 @@ internal static class AdminApi
             loaded = x.Loaded,
             enabled = x.Enabled,
             state = x.Loaded ? x.Enabled ? "enabled" : "disabled" : "unloaded",
-            states = InstanceManager.GetStates(x.Uuid)
+            states = InstanceManager.GetStates(x.Uuid),
+            buttons = PanelButtons(InstanceManager.TryGetObject(x.Uuid, out var instance) ? instance : null)
         }).ToList());
     }
 
@@ -543,8 +636,159 @@ internal static class AdminApi
             blocked,
             state,
             folder,
-            states = StateRegistry.Get(ComponentManager.FindObject(meta.Id))
+            states = StateRegistry.Get(ComponentManager.FindObject(meta.Id)),
+            // 只有代理支持自定义面板，插件和运行库这里是空数组
+            buttons = PanelButtons((assembly as ProxyAssembly)?.Proxy)
         };
+    }
+
+    /// <summary>
+    /// 取组件的自定义视图，组件抛异常时当作没有
+    /// </summary>
+    private static List<PanelView> PanelOf(object? owner)
+    {
+        if (owner is not IPanelView view)
+        {
+            return [];
+        }
+
+        try
+        {
+            return view.GetPanelView() ?? [];
+        }
+        catch (Exception e)
+        {
+            BotManager.Logger?.Warn(e, "读取自定义面板失败");
+
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// 列表页只带按钮，完整视图去 /panel 拿；多个视图的按钮合并去重
+    /// </summary>
+    private static List<PanelButton> PanelButtons(object? owner)
+    {
+        return PanelOf(owner)
+            .SelectMany(x => x.Buttons ?? [])
+            .DistinctBy(x => x.Key)
+            .ToList();
+    }
+
+    /// <summary>
+    /// 代理的自定义面板，设置页按返回顺序生成 tab
+    /// </summary>
+    private static IResult ComponentPanel(string id)
+    {
+        var views = PanelOf(ComponentManager.FindObject(id));
+
+        return views.Count == 0 ? Fail("组件没有自定义面板") : Ok(views);
+    }
+
+    /// <summary>
+    /// 实例的自定义面板
+    /// </summary>
+    private static IResult InstancePanel(string uuid)
+    {
+        if (!TryParseUuid(uuid, out var id))
+        {
+            return Fail(BotLang.GetLang(BotLangKey.InstanceNotFound, uuid));
+        }
+
+        if (!InstanceManager.TryGetObject(id, out var instance) || instance is not IPanelView view)
+        {
+            return Fail("实例没有自定义面板");
+        }
+
+        try
+        {
+            var views = view.GetPanelView() ?? [];
+
+            return views.Count == 0 ? Fail("实例没有自定义面板") : Ok(views);
+        }
+        catch (Exception e)
+        {
+            BotManager.Logger?.Warn(e, "读取实例自定义面板失败：" + uuid);
+
+            return Fail("读取自定义面板失败");
+        }
+    }
+
+    /// <summary>
+    /// 执行代理的面板操作
+    /// </summary>
+    private static async Task<IResult> RunComponentPanel(HttpContext ctx, string id, string key)
+    {
+        if (ComponentManager.FindObject(id) is not IPanelView view)
+        {
+            return Fail("组件没有自定义面板");
+        }
+
+        return await RunPanel(ctx, view, key);
+    }
+
+    /// <summary>
+    /// 执行实例的面板操作
+    /// </summary>
+    private static async Task<IResult> RunInstancePanel(HttpContext ctx, string uuid, string key)
+    {
+        if (!TryParseUuid(uuid, out var id))
+        {
+            return Fail(BotLang.GetLang(BotLangKey.InstanceNotFound, uuid));
+        }
+
+        if (!InstanceManager.TryGetObject(id, out var instance) || instance is not IPanelView view)
+        {
+            return Fail("实例没有自定义面板");
+        }
+
+        return await RunPanel(ctx, view, key);
+    }
+
+    /// <summary>
+    /// 调组件面板的操作，结果原样转给面板
+    /// </summary>
+    private static async Task<IResult> RunPanel(HttpContext ctx, IPanelView view, string key)
+    {
+        try
+        {
+            var argument = await ReadNode(ctx);
+            var result = await view.InvokePanelAction(key, argument);
+
+            if (result.Ok)
+            {
+                // 外层 ApiUtil 已经包了 ok / message，这里只放业务数据
+                return Ok(result.Data, string.IsNullOrWhiteSpace(result.Message) ? "完成" : result.Message);
+            }
+
+            return Fail(string.IsNullOrWhiteSpace(result.Message) ? "执行失败" : result.Message);
+        }
+        catch (Exception e)
+        {
+            BotManager.Logger?.Warn(e, "执行自定义面板操作失败：" + key);
+
+            return Fail("执行失败：" + e.Message);
+        }
+    }
+
+    /// <summary>
+    /// 读取一个可选的 JSON 请求体
+    /// </summary>
+    private static async Task<JsonNode?> ReadNode(HttpContext ctx)
+    {
+        if (ctx.Request.ContentLength is 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await JsonNode.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

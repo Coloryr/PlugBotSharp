@@ -8,6 +8,15 @@ namespace PlugBotSharp.QQLib;
 public static partial class QQApi
 {
     /// <summary>
+    /// 获取网关地址，WebSocket 模式用它连
+    /// </summary>
+    /// <param name="token">访问凭证</param>
+    public static Task<GatewayResObj?> GetGatewayAsync(string token)
+    {
+        return Get(token, "gateway", QQJsonContext.Default.GatewayResObj);
+    }
+
+    /// <summary>
     /// 获取机器人详情
     /// </summary>
     /// <param name="token">访问凭证</param>

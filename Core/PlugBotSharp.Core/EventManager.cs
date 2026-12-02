@@ -1,5 +1,6 @@
 using PlugBotSharp.Api.Events;
 using PlugBotSharp.Core.Http;
+using PlugBotSharp.Core.Storage;
 using PlugBotSharp.Api.Messages;
 
 namespace PlugBotSharp.Core;
@@ -149,6 +150,9 @@ internal static class EventManager
     /// <returns>要回复的消息</returns>
     public static List<BaseMessage> HandleMessage(ProxyMessage message, object? target = null, Action<object, BaseMessage>? onReply = null)
     {
+        // 收到的消息先落库，面板里能查到
+        MessageStore.RecordIncoming(message);
+
         var result = new List<BaseMessage>();
 
         foreach (var hook in Snapshot(s_messages))
@@ -241,10 +245,13 @@ internal static class EventManager
             }
         }
 
+        // 拦截器都放行了才算真的要发，这里落库
+        MessageStore.RecordOutgoing(message, reply, sourceId);
+
         // 面板调试：发往调试终端的回复拦下来给面板，不落到真实平台
         if (message.Uuid == DebugSink.Uuid)
         {
-            DebugSink.Capture(reply, sourceId);
+            DebugSink.Capture(reply, sourceId, message.Uuid, message.Id);
 
             return;
         }

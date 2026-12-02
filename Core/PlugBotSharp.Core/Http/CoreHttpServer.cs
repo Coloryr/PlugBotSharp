@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Server.Kestrel.Https;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -12,7 +13,7 @@ using PlugBotSharp.Core.Components;
 namespace PlugBotSharp.Core.Http;
 
 /// <summary>
-/// 管理面板 Http 服务器
+/// 管理面板 Http 服务器：面板接口、登录和静态资源，组件接口由 ApiHttpServer 单独提供
 /// </summary>
 internal sealed class CoreHttpServer
 {
@@ -42,7 +43,7 @@ internal sealed class CoreHttpServer
     /// <param name="port">监听端口</param>
     /// <param name="certificate">pfx 证书路径，为空走 http</param>
     /// <param name="certificatePassword">证书密码</param>
-    public async Task<bool> Start(ushort port, string? certificate = null, string? certificatePassword = null)
+    public async Task<bool> Start(ushort port, CertificateProvider? certificate = null)
     {
         if (_app is not null)
         {
@@ -51,7 +52,7 @@ internal sealed class CoreHttpServer
 
         _logger.Info(BotLang.GetLang(BotLangKey.HttpStart));
 
-        IsHttps = !string.IsNullOrWhiteSpace(certificate);
+        IsHttps = certificate is not null;
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -59,9 +60,10 @@ internal sealed class CoreHttpServer
         {
             k.Listen(IPAddress.Loopback, port, options =>
             {
-                if (!string.IsNullOrWhiteSpace(certificate))
+                if (certificate is not null)
                 {
-                    options.UseHttps(certificate, certificatePassword);
+                    // 每次握手都取当前证书，续期后不用重启
+                    options.UseHttps(https => https.ServerCertificateSelector = (_, _) => certificate.Current);
                 }
             });
 
@@ -85,7 +87,6 @@ internal sealed class CoreHttpServer
         DebugApi.Map(app);
 
         app.MapGet("/api/status", Status);
-        app.Map("/api/{**path}", Api);
         app.MapGet("/{**path}", Serve);
 
         try
@@ -176,35 +177,6 @@ internal sealed class CoreHttpServer
             plugins = ComponentManager.Plugins.Count,
             proxies = ComponentManager.Proxys.Count,
         });
-    }
-
-    /// <summary>
-    /// 组件/实例注册的接口，路径 /api/{**path}
-    /// </summary>
-    private static async Task Api(HttpContext ctx)
-    {
-        var path = (ctx.Request.Path.Value ?? "").TrimStart('/');
-
-        if (path.Length == 0 || !ApiRegistry.TryGet(path, out var call))
-        {
-            ctx.Response.StatusCode = StatusCodes.Status404NotFound;
-            return;
-        }
-
-        try
-        {
-            await call!(ctx);
-        }
-        catch (Exception e)
-        {
-            BotManager.Logger.Error(e, BotLang.GetLang(BotLangKey.HttpApiError, "/" + path));
-
-            if (!ctx.Response.HasStarted)
-            {
-                ctx.Response.Clear();
-                ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
-            }
-        }
     }
 
     /// <summary>

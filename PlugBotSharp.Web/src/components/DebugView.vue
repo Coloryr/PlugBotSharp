@@ -112,6 +112,7 @@ function pushReply(item, source, time) {
     role: 'reply',
     type: item.type,
     text: item.text,
+    rawHtml: item.rawHtml,
     seq: item.seq,
     previewMime: item.previewMime,
     source: item.source || source,
@@ -139,7 +140,14 @@ function startPolling() {
       for (const item of items) {
         since = Math.max(since, item.seq)
         pushReply(
-          { type: item.type, text: item.text, seq: item.seq, previewMime: item.previewMime, source: item.source },
+          {
+            type: item.type,
+            text: item.text,
+            rawHtml: item.rawHtml,
+            seq: item.seq,
+            previewMime: item.previewMime,
+            source: item.source
+          },
           '异步',
           item.time
         )
@@ -262,7 +270,8 @@ onBeforeUnmount(stopPolling)
             <span class="msg-time">{{ item.time }}</span>
           </div>
 
-          <div class="msg-text">{{ item.text }}</div>
+          <div v-if="item.rawHtml" class="raw-html" v-html="item.rawHtml"></div>
+          <div v-else class="msg-text">{{ item.text }}</div>
 
           <img
             v-if="item.previewMime"

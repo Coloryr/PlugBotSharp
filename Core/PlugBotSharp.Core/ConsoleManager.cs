@@ -45,6 +45,11 @@ internal static class ConsoleManager
         WriteLine("============================================================");
         WriteLine($" PlugBotSharp {typeof(BotManager).Assembly.GetName().Version}");
         WriteLine($" {BotLang.GetLang(BotLangKey.ConsolePanel)}: {HttpManager.Address}");
+
+        if (!string.IsNullOrEmpty(HttpManager.ApiAddress))
+        {
+            WriteLine($" {BotLang.GetLang(BotLangKey.ConsoleApi)}: {HttpManager.ApiAddress}");
+        }
         WriteLine($" {BotLang.GetLang(BotLangKey.ConsoleComponents)}: {components.Count}    {BotLang.GetLang(BotLangKey.ConsoleInstances)}: {instances.Count}");
         WriteLine($" {BotLang.GetLang(BotLangKey.ConsoleHint)}");
         WriteLine("============================================================");
@@ -216,6 +221,11 @@ internal static class ConsoleManager
         WriteLine($"  {Cell(BotLang.GetLang(BotLangKey.ConsoleUptime), 12)}{uptime:d\\.hh\\:mm\\:ss}");
         WriteLine($"  {Cell(BotLang.GetLang(BotLangKey.ConsoleStartAt), 12)}{BotManager.StartTime:yyyy-MM-dd HH:mm:ss}");
         WriteLine($"  {Cell(BotLang.GetLang(BotLangKey.ConsolePanel), 12)}{HttpManager.Address}");
+
+        if (!string.IsNullOrEmpty(HttpManager.ApiAddress))
+        {
+            WriteLine($"  {Cell(BotLang.GetLang(BotLangKey.ConsoleApi), 12)}{HttpManager.ApiAddress}");
+        }
         WriteLine($"  {Cell(BotLang.GetLang(BotLangKey.ConsoleAccounts), 12)}{AccountManager.Count}");
         WriteLine($"  {Cell(BotLang.GetLang(BotLangKey.ConsoleComponents), 12)}{components.Count}    " +
                   $"loaded {components.Count(x => x.Assembly is not null)} / enabled {components.Count(x => ComponentManager.GetState(x.Meta.Id) == "enabled")}");

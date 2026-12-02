@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using NLog;
 using Microsoft.AspNetCore.Http;
 using PlugBotSharp.QQLib;
@@ -8,7 +10,7 @@ using PlugBotSharp.Api.Messages;
 
 namespace PlugBotSharp.QQProxy;
 
-public class ProxyInstance : IProxyInstasnce
+public class ProxyInstance : IProxyInstasnce, IPanelView
 {
     /// <summary>
     /// 日志
@@ -267,6 +269,10 @@ public class ProxyInstance : IProxyInstasnce
                 _proxy = host;
                 break;
             case HookType.WebSocket:
+                var socket = new WebSocketProxy(this);
+
+                socket.Start(_token ?? "", _data.Intents);
+                _proxy = socket;
                 break;
         }
 
@@ -600,6 +606,7 @@ public class ProxyInstance : IProxyInstasnce
 
         _proxy?.SetToken(null);
         _proxy?.Stop();
+        (_proxy as IDisposable)?.Dispose();
         _proxy = null;
         _replySeqs.Clear();
 
@@ -611,11 +618,273 @@ public class ProxyInstance : IProxyInstasnce
     {
         _proxy?.SetToken(null);
         _proxy?.Stop();
+        (_proxy as IDisposable)?.Dispose();
         _proxy = null;
         ComponentApi.UnregisterHttpPath(this);
         _replySeqs.Clear();
 
         return true;
+    }
+
+    /// <inheritdoc/>
+    public List<PanelView> GetPanelView()
+    {
+        return
+        [
+            new PanelView
+            {
+                Kind = "qq.bot",
+                Title = "机器人信息",
+                Description = "查看机器人头像、ID 和 union_openid"
+            },
+            ScopePanel("单聊面板", "c2c", "管理单聊下的指令面板"),
+            ScopePanel("群聊面板", "group", "管理群聊下的指令面板"),
+            ScopePanel("频道面板", "channel", "管理频道下的指令面板"),
+            ScopePanel("群私信面板", "dm", "管理群私信下的指令面板"),
+            new PanelView
+            {
+                Kind = "generic",
+                Title = "连接",
+                Description = "查看实例状态、刷新凭证或者重新连接",
+                Buttons = Buttons()
+            }
+        ];
+    }
+
+    /// <summary>
+    /// 一个范围对应的面板视图
+    /// </summary>
+    private static PanelView ScopePanel(string title, string scope, string description)
+    {
+        return new PanelView
+        {
+            Kind = "qq.panels",
+            Title = title,
+            Description = description,
+            Data = new JsonObject { ["scope"] = scope }
+        };
+    }
+
+    /// <summary>
+    /// 实例的通用操作按钮
+    /// </summary>
+    private List<PanelButton> Buttons()
+    {
+        var buttons = new List<PanelButton>
+        {
+            new PanelButton
+            {
+                Key = "status",
+                Name = "连接状态",
+                Description = "显示实例的 AppId、收消息方式和凭证状态"
+            },
+            new PanelButton
+            {
+                Key = "refresh-token",
+                Name = "刷新凭证",
+                Description = "立即重新获取 access_token"
+            }
+        };
+
+        // 没启用时没有连接可重连
+        if (_proxy is not null)
+        {
+            buttons.Add(new PanelButton
+            {
+                Key = "reconnect",
+                Name = "重新连接",
+                Description = "停掉当前的 http / websocket 连接再重新启用",
+                Style = "danger",
+                Confirm = true
+            });
+        }
+
+        return buttons;
+    }
+
+    /// <inheritdoc/>
+    public async Task<PanelResult> InvokePanelAction(string key, JsonNode? argument = null)
+    {
+        switch (key)
+        {
+            case "status":
+                return Status();
+            case "refresh-token":
+                await GetToken();
+
+                return _token is null
+                    ? PanelResult.Fail("刷新凭证失败，看日志")
+                    : PanelResult.Success("凭证已刷新");
+            case "reconnect":
+                if (_proxy is null)
+                {
+                    return PanelResult.Fail("实例没有在运行，先启用");
+                }
+
+                Disable();
+
+                return Enable()
+                    ? PanelResult.Success("已重新连接")
+                    : PanelResult.Fail("重新连接失败，看日志");
+            case "panels.list":
+                return await ListPanelsAsync(argument);
+            case "panels.create":
+                return await CreatePanelAsync(argument);
+            case "panels.update":
+                return await UpdatePanelAsync(argument);
+            case "panels.delete":
+                return await DeletePanelAsync(argument);
+            case "bot.info":
+                return await BotInfoAsync();
+            default:
+                return PanelResult.Fail("未知操作：" + key);
+        }
+    }
+
+    /// <summary>
+    /// 查询某个范围下的面板列表
+    /// </summary>
+    private async Task<PanelResult> ListPanelsAsync(JsonNode? argument)
+    {
+        var scope = argument?["scope"]?.GetValue<string>() ?? "group";
+        var cursor = argument?["cursor"]?.GetValue<string>();
+
+        if (!await EnsureTokenAsync())
+        {
+            return PanelResult.Fail("拿不到 access_token，检查 AppId 和 AppSecret");
+        }
+
+        var list = await QQApi.GetPanelsAsync(_token!, scope, cursor);
+
+        if (list is null)
+        {
+            return PanelResult.Fail("获取面板列表失败，看日志");
+        }
+
+        return PanelResult.Success("", JsonSerializer.SerializeToNode(list, QQJsonContext.Default.PanelListObj));
+    }
+
+    /// <summary>
+    /// 创建面板
+    /// </summary>
+    private async Task<PanelResult> CreatePanelAsync(JsonNode? argument)
+    {
+        var obj = argument?.Deserialize(QQJsonContext.Default.CreatePanelObj);
+
+        if (obj is null || string.IsNullOrWhiteSpace(obj.Scope) || obj.Panel.Items.Count == 0)
+        {
+            return PanelResult.Fail("参数不完整");
+        }
+
+        if (!await EnsureTokenAsync())
+        {
+            return PanelResult.Fail("拿不到 access_token，检查 AppId 和 AppSecret");
+        }
+
+        var (data, code) = await QQApi.CreatePanelAsync(_token!, obj);
+
+        if (data is null || code != 0)
+        {
+            return PanelResult.Fail($"创建失败，错误码 {code}");
+        }
+
+        return PanelResult.Success("面板已创建",
+            JsonSerializer.SerializeToNode(data, QQJsonContext.Default.CreatePanelResObj));
+    }
+
+    /// <summary>
+    /// 保存面板
+    /// </summary>
+    private async Task<PanelResult> UpdatePanelAsync(JsonNode? argument)
+    {
+        var panelId = argument?["panel_id"]?.GetValue<string>();
+        var obj = argument?.Deserialize(QQJsonContext.Default.UpdatePanelObj);
+
+        if (string.IsNullOrWhiteSpace(panelId) || obj is null || obj.Panel.Items.Count == 0)
+        {
+            return PanelResult.Fail("参数不完整");
+        }
+
+        if (!await EnsureTokenAsync())
+        {
+            return PanelResult.Fail("拿不到 access_token，检查 AppId 和 AppSecret");
+        }
+
+        return await QQApi.UpdatePanelAsync(_token!, panelId, obj.Panel)
+            ? PanelResult.Success("面板已保存")
+            : PanelResult.Fail("保存失败，看日志");
+    }
+
+    /// <summary>
+    /// 删除面板
+    /// </summary>
+    private async Task<PanelResult> DeletePanelAsync(JsonNode? argument)
+    {
+        var panelId = argument?["panel_id"]?.GetValue<string>();
+
+        if (string.IsNullOrWhiteSpace(panelId))
+        {
+            return PanelResult.Fail("缺少 panel_id");
+        }
+
+        if (!await EnsureTokenAsync())
+        {
+            return PanelResult.Fail("拿不到 access_token，检查 AppId 和 AppSecret");
+        }
+
+        return await QQApi.DeletePanelAsync(_token!, panelId)
+            ? PanelResult.Success("面板已删除")
+            : PanelResult.Fail("删除失败，看日志");
+    }
+
+    /// <summary>
+    /// 机器人信息
+    /// </summary>
+    private async Task<PanelResult> BotInfoAsync()
+    {
+        if (!await EnsureTokenAsync())
+        {
+            return PanelResult.Fail("拿不到 access_token，检查 AppId 和 AppSecret");
+        }
+
+        var info = await QQApi.GetBotInfoAsync(_token!);
+
+        return info is null
+            ? PanelResult.Fail("获取机器人信息失败，看日志")
+            : PanelResult.Success("", JsonSerializer.SerializeToNode(info, QQJsonContext.Default.BotInfoObj));
+    }
+
+    /// <summary>
+    /// 没有凭证时先取一次
+    /// </summary>
+    private async Task<bool> EnsureTokenAsync()
+    {
+        if (string.IsNullOrEmpty(_token))
+        {
+            await GetToken();
+        }
+
+        return !string.IsNullOrEmpty(_token);
+    }
+
+    /// <summary>
+    /// 实例连接状态，不返回密钥和 token
+    /// </summary>
+    private PanelResult Status()
+    {
+        var mode = _data.Type switch
+        {
+            HookType.WebHook => "WebHook",
+            HookType.WebHost => "WebHost :" + _data.Port,
+            HookType.WebSocket => "WebSocket",
+            _ => _data.Type.ToString()
+        };
+
+        var token = _token is null
+            ? "未获取"
+            : $"有效，约剩 {Math.Max(0, (int)_expires)} 秒";
+
+        return PanelResult.Success($"AppId {_data.AppId}，{mode}，凭证{token}");
     }
 
     /// <inheritdoc/>
@@ -654,7 +923,7 @@ public class ProxyInstance : IProxyInstasnce
                 Value = _data.Type.ToString(),
                 Default = nameof(HookType.WebHook),
                 Options = [.. Enum.GetNames<HookType>()],
-                Description = "WebHook 注册到宿主的 /api/qq/{实例uuid}；WebHost 自己监听 Port；WebSocket 还没实现"
+                Description = "WebHook 注册到宿主的 /api/qq/{实例uuid}；WebHost 自己监听 Port；WebSocket 连官方网关收事件，发消息仍走 http"
             },
             ["Certificate"] = new ConfigEnumMap
             {
@@ -688,6 +957,15 @@ public class ProxyInstance : IProxyInstasnce
                 Default = 5,
                 Description = "同一条消息最多被动回复几次，官方限制是 5 次（群聊 5 分钟、单聊 60 分钟内有效）",
                 Placeholder = "5"
+            },
+            ["Intents"] = new ConfigIntMap
+            {
+                Key = "Intents",
+                Value = _data.Intents,
+                Min = 0,
+                Max = 2147483647,
+                Default = 33554433,
+                Description = "WebSocket 模式订阅的事件位：1 GUILDS、2 GUILD_MEMBERS、1<<25 群和单聊事件、1<<30 频道消息，默认 33554433"
             }
         };
     }
@@ -734,6 +1012,11 @@ public class ProxyInstance : IProxyInstasnce
         if (data.TryGetValue("PassiveLimit", out var passiveLimit) && passiveLimit is ConfigIntMap passiveLimitMap)
         {
             _data.PassiveLimit = Math.Clamp(passiveLimitMap.Value, 1, 50);
+        }
+
+        if (data.TryGetValue("Intents", out var intents) && intents is ConfigIntMap intentsMap)
+        {
+            _data.Intents = Math.Max(0, intentsMap.Value);
         }
 
         SaveConfig();

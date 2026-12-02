@@ -24,6 +24,12 @@
     <ProjectReference Include="..\Proxy\PlugBotSharp.OneBotProxy\PlugBotSharp.OneBotProxy.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.GsCoreProxy\PlugBotSharp.GsCoreProxy.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Proxy\ProxyDemo\ProxyDemo.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\Lib\PlugBotSharp.KookLib\PlugBotSharp.KookLib.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\Lib\PlugBotSharp.DiscordLib\PlugBotSharp.DiscordLib.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\Lib\PlugBotSharp.GitHubLib\PlugBotSharp.GitHubLib.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\Proxy\PlugBotSharp.KookProxy\PlugBotSharp.KookProxy.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\Proxy\PlugBotSharp.DiscordProxy\PlugBotSharp.DiscordProxy.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\Proxy\PlugBotSharp.GitHubProxy\PlugBotSharp.GitHubProxy.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
 
   <!-- 组件包解到运行目录的 Components/{组件id} -->
@@ -51,6 +57,24 @@
     </DeployComponent>
     <DeployComponent Include="Components\proxydemo">
       <Zip>..\Proxy\ProxyDemo\bin\$(Configuration)\$(TargetFramework)\ProxyDemo.zip</Zip>
+    </DeployComponent>
+    <DeployComponent Include="Components\kooklib">
+      <Zip>..\Lib\PlugBotSharp.KookLib\bin\$(Configuration)\$(TargetFramework)\PlugBotSharp.KookLib.zip</Zip>
+    </DeployComponent>
+    <DeployComponent Include="Components\kookproxy">
+      <Zip>..\Proxy\PlugBotSharp.KookProxy\bin\$(Configuration)\$(TargetFramework)\PlugBotSharp.KookProxy.zip</Zip>
+    </DeployComponent>
+    <DeployComponent Include="Components\discordlib">
+      <Zip>..\Lib\PlugBotSharp.DiscordLib\bin\$(Configuration)\$(TargetFramework)\PlugBotSharp.DiscordLib.zip</Zip>
+    </DeployComponent>
+    <DeployComponent Include="Components\discordproxy">
+      <Zip>..\Proxy\PlugBotSharp.DiscordProxy\bin\$(Configuration)\$(TargetFramework)\PlugBotSharp.DiscordProxy.zip</Zip>
+    </DeployComponent>
+    <DeployComponent Include="Components\githublib">
+      <Zip>..\Lib\PlugBotSharp.GitHubLib\bin\$(Configuration)\$(TargetFramework)\PlugBotSharp.GitHubLib.zip</Zip>
+    </DeployComponent>
+    <DeployComponent Include="Components\githubproxy">
+      <Zip>..\Proxy\PlugBotSharp.GitHubProxy\bin\$(Configuration)\$(TargetFramework)\PlugBotSharp.GitHubProxy.zip</Zip>
     </DeployComponent>
   </ItemGroup>
 
