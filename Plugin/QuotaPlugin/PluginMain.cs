@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using NLog;
 using PlugBotSharp.Api;
 using PlugBotSharp.Api.Configs;
@@ -9,7 +10,7 @@ namespace QuotaPlugin;
 /// <summary>
 /// 查本群今天的主动消息额度：群里发一条命令，读 QQ 代理记在实例目录里的 quota.json 再回过去
 /// </summary>
-public class PluginMain : IBasePlugin
+public class PluginMain : IBasePlugin, IPanelView
 {
     private static readonly Logger Log = LogManager.GetLogger("Quota");
 
@@ -34,6 +35,16 @@ public class PluginMain : IBasePlugin
     /// 配置文件路径
     /// </summary>
     public string ConfigFile => string.IsNullOrEmpty(_path) ? "" : Path.Combine(_path, "Config.json");
+
+    /// <summary>
+    /// 当前回复模板
+    /// </summary>
+    public string Template => _config.Template;
+
+    /// <summary>
+    /// 当前配置，面板用
+    /// </summary>
+    internal QuotaConfig Config => _config;
 
     /// <inheritdoc/>
     public bool Init(string path)
@@ -139,6 +150,18 @@ public class PluginMain : IBasePlugin
         register.SubscribeMessage(Handle);
     }
 
+    /// <inheritdoc/>
+    public List<PanelView> GetPanelView()
+    {
+        return [QuotaPanel.BuildView()];
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelResult> InvokePanelAction(string key, JsonNode? argument = null)
+    {
+        return QuotaPanel.Invoke(this, key, argument);
+    }
+
     /// <summary>
     /// 处理一条消息：群里发配置的命令就回额度
     /// </summary>
@@ -184,14 +207,66 @@ public class PluginMain : IBasePlugin
     /// <returns>回复文本</returns>
     public string Format(QuotaSnapshot snapshot, string group)
     {
-        return _config.Template
+        return FormatText(_config.Template, snapshot, group);
+    }
+
+    /// <summary>
+    /// 用指定模板拼文本，面板预览也走这一套
+    /// </summary>
+    /// <param name="template">模板，\\n 换行</param>
+    /// <param name="snapshot">额度快照</param>
+    /// <param name="group">群 openid</param>
+    /// <returns>结果文本</returns>
+    internal static string FormatText(string? template, QuotaSnapshot snapshot, string group)
+    {
+        var percent = snapshot.Limit <= 0
+            ? 0
+            : (int)Math.Round(snapshot.Used * 100.0 / snapshot.Limit);
+
+        return (template ?? "")
             .Replace("\\n", "\n")
             .Replace("{used}", snapshot.Used.ToString())
             .Replace("{left}", snapshot.Left.ToString())
             .Replace("{limit}", snapshot.Limit.ToString())
+            .Replace("{percent}", percent.ToString())
             .Replace("{date}", snapshot.Date)
             .Replace("{group}", group ?? "")
             .Trim();
+    }
+
+    /// <summary>
+    /// 面板保存模板
+    /// </summary>
+    /// <param name="template">新模板</param>
+    internal void SetTemplate(string? template)
+    {
+        _config.Template = template ?? "";
+        _config.Normalize();
+        SaveConfig();
+    }
+
+    /// <summary>
+    /// 面板恢复默认模板
+    /// </summary>
+    internal void ResetTemplate()
+    {
+        _config.Template = new QuotaConfig().Template;
+        _config.Normalize();
+        SaveConfig();
+    }
+
+    /// <summary>
+    /// 面板预览：用一组示例数字套模板
+    /// </summary>
+    /// <param name="template">模板</param>
+    /// <returns>预览文本</returns>
+    internal string Preview(string? template)
+    {
+        var limit = _config.Limit;
+        var used = Math.Min(12, limit);
+        var snapshot = new QuotaSnapshot(DateTime.Now.ToString("yyyy-MM-dd"), used, limit, limit - used);
+
+        return FormatText(template, snapshot, "示例群");
     }
 
     /// <summary>

@@ -26,8 +26,10 @@
     <ProjectReference Include="..\Plugin\McPingPlugin\McPingPlugin.csproj" />
     <ProjectReference Include="..\Plugin\QaPlugin\QaPlugin.csproj" />
     <ProjectReference Include="..\Plugin\QuotaPlugin\QuotaPlugin.csproj" />
+    <ProjectReference Include="..\Plugin\GroupNotifyPlugin\GroupNotifyPlugin.csproj" />
     <ProjectReference Include="..\Plugin\SystemInfoPlugin\SystemInfoPlugin.csproj" />
     <ProjectReference Include="..\Plugin\McmodPlugin\McmodPlugin.csproj" />
+    <ProjectReference Include="..\Plugin\GitHubCardPlugin\GitHubCardPlugin.csproj" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.OneBotProxy\PlugBotSharp.OneBotProxy.csproj" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.GsCoreProxy\PlugBotSharp.GsCoreProxy.csproj" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.KookProxy\PlugBotSharp.KookProxy.csproj" />

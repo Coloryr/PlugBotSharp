@@ -109,4 +109,3 @@ public interface IRegister
     SendHandle RegisterSend();
 }
 
-/// <summary>

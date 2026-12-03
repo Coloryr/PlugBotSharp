@@ -21,6 +21,11 @@
     <ProjectReference Include="..\Lib\PlugBotSharp.OneBotLib\PlugBotSharp.OneBotLib.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Plugin\DemoPlugin\DemoPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Plugin\McPingPlugin\McPingPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\Plugin\McmodPlugin\McmodPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\Plugin\QaPlugin\QaPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\Plugin\QuotaPlugin\QuotaPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\Plugin\SystemInfoPlugin\SystemInfoPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\Plugin\GroupNotifyPlugin\GroupNotifyPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.QQProxy\PlugBotSharp.QQProxy.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.OneBotProxy\PlugBotSharp.OneBotProxy.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Proxy\PlugBotSharp.GsCoreProxy\PlugBotSharp.GsCoreProxy.csproj" ReferenceOutputAssembly="false" Private="false" />
@@ -49,6 +54,21 @@
     </DeployComponent>
     <DeployComponent Include="Components\mcping">
       <Zip>..\Plugin\McPingPlugin\bin\$(Configuration)\$(TargetFramework)\McPingPlugin.zip</Zip>
+    </DeployComponent>
+    <DeployComponent Include="Components\mcmod">
+      <Zip>..\Plugin\McmodPlugin\bin\$(Configuration)\$(TargetFramework)\McmodPlugin.zip</Zip>
+    </DeployComponent>
+    <DeployComponent Include="Components\qa">
+      <Zip>..\Plugin\QaPlugin\bin\$(Configuration)\$(TargetFramework)\QaPlugin.zip</Zip>
+    </DeployComponent>
+    <DeployComponent Include="Components\quota">
+      <Zip>..\Plugin\QuotaPlugin\bin\$(Configuration)\$(TargetFramework)\QuotaPlugin.zip</Zip>
+    </DeployComponent>
+    <DeployComponent Include="Components\sysinfo">
+      <Zip>..\Plugin\SystemInfoPlugin\bin\$(Configuration)\$(TargetFramework)\SystemInfoPlugin.zip</Zip>
+    </DeployComponent>
+    <DeployComponent Include="Components\groupnotify">
+      <Zip>..\Plugin\GroupNotifyPlugin\bin\$(Configuration)\$(TargetFramework)\GroupNotifyPlugin.zip</Zip>
     </DeployComponent>
     <DeployComponent Include="Components\qqproxy">
       <Zip>..\Proxy\PlugBotSharp.QQProxy\bin\$(Configuration)\$(TargetFramework)\PlugBotSharp.QQProxy.zip</Zip>

@@ -26,12 +26,6 @@
 | `Limit` | `1000` | 每个群每天主动消息上限，QQ 目前是 1000 |
 | `Template` | 三行模板 | 回复模板，`\n` 换行，可用变量 `{used}` `{left}` `{limit}` `{date}` `{group}` |
 
-模板示例：
-
-```text
-剩余 {left} 条（{date}）
-```
-
 变量：
 
 | 变量 | 含义 |
@@ -39,8 +33,28 @@
 | `{used}` | 今天这个群已经发出去的主动消息条数 |
 | `{left}` | 还剩多少条 |
 | `{limit}` | 每天上限 |
+| `{percent}` | 已用百分比（四舍五入到整数） |
 | `{date}` | 今天的日期 `yyyy-MM-dd` |
 | `{group}` | 群 openid |
+
+模板示例：
+
+```text
+本群今日主动消息
+已用：{used}/{limit}（{percent}%）
+剩余：{left}
+```
+
+## 回复模板面板
+
+「组件设置 → 回复模板」是专门编辑回复内容的页面，比配置页的单行输入好用：
+
+![回复模板](docs/panel-template.png)
+
+- 多行文本框，直接换行就是多行回复（不用再写 `\n`；写 `\n` 也照样转义）
+- 点上面的变量按钮，按光标位置插入 `{used}`、`{left}`、`{limit}`、`{percent}`、`{date}`、`{group}`
+- 下面是实时预览，用的示例数字是「已用 12 / 上限」和今天的日期，边改边看
+- 「保存」写进 `Config.json` 的 `Template`，「恢复默认」回到三行默认模板；配置页的 `Template` 和这个面板是同一个值
 
 ## 数据从哪来
 
@@ -76,6 +90,7 @@ QuotaPlugin.csproj   工程
 Meta.cs              组件清单（id = quota）
 QuotaConfig.cs       三项配置和面板配置项
 QuotaFile.cs         读 quota.json，算已用 / 剩余
+QuotaPanel.cs        回复模板面板（多行编辑、变量、预览）
 PluginMain.cs        命令匹配、找实例目录、拼回复
 ```
 
@@ -85,4 +100,4 @@ PluginMain.cs        命令匹配、找实例目录、拼回复
 dotnet test PlugBotSharp.Tests --filter "FullyQualifiedName~QuotaPluginTests"
 ```
 
-测试覆盖：计数读取、跨天归零、文件缺失 / 损坏、多群隔离、私聊拒绝、找不到实例、自定义命令与模板、上限配置、列表消息（@ + 文本）、关闭后静默。
+测试覆盖：计数读取、跨天归零、文件缺失 / 损坏、多群隔离、私聊拒绝、找不到实例、自定义命令与模板、上限配置、百分比变量、回复模板面板（加载 / 保存 / 预览 / 恢复默认 / 配置同步）、列表消息（@ + 文本）、关闭后静默。

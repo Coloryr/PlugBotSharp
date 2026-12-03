@@ -25,7 +25,7 @@
 
 ## 组件列表
 
-组件分插件、代理、运行库三类，代码分别在 `Plugin/`、`Proxy/`、`Lib/` 下，构建后各自产出一个 zip，在面板「组件」页上传就能装。目前仓库里有 6 个插件、7 个代理、6 个运行库（含示例组件）。
+组件分插件、代理、运行库三类，代码分别在 `Plugin/`、`Proxy/`、`Lib/` 下，构建后各自产出一个 zip，在面板「组件」页上传就能装。目前仓库里有 8 个插件、7 个代理、6 个运行库（含示例组件）。
 
 组件的 `id` 是它在面板、接口和事件里的唯一名字：接口是 `/api/{id}`，自定义事件是 `[id]事件名`，同一个 id 不能重复。
 
@@ -34,11 +34,13 @@
 | 组件 | id | 说明 |
 | --- | --- | --- |
 | [DemoPlugin](Plugin/DemoPlugin) | `demo` | 示例插件：文本、markdown、内嵌键盘、卡片、引用、自定义事件、发送拦截 |
+| [GitHubCardPlugin](Plugin/GitHubCardPlugin) | `githubcard` | GitHub 仓库卡片：默认渲染卡片，`/gh readme` 单独渲染 README，支持深色 / 浅色主题 |
 | [McmodPlugin](Plugin/McmodPlugin) | `mcmod` | MC百科模组搜索：按关键词查模组，返回 mcmod.cn 条目链接，支持版本 / 加载器筛选 |
 | [McPingPlugin](Plugin/McPingPlugin) | `mcping` | Minecraft 服务器状态查询：Java / 基岩版 ping、SRV、MOTD 渲染成图片 |
 | [QaPlugin](Plugin/QaPlugin) | `qa` | 问答组件：文本 / 图片问答 + 按钮矩阵，按钮可发指令 / 打开网页，可设点击权限 |
 | [QuotaPlugin](Plugin/QuotaPlugin) | `quota` | 查询本群今天的主动消息额度（QQ 群，读 QQ 代理的 quota.json） |
 | [SystemInfoPlugin](Plugin/SystemInfoPlugin) | `sysinfo` | 系统信息查询：CPU、内存、磁盘、网络、进程、开机时间；回复模板可配，子命令可单独设权限 |
+| [GroupNotifyPlugin](Plugin/GroupNotifyPlugin) | `groupnotify` | 机器人进群 / 退群处理：进群欢迎、退群通知、记录已加入的群 |
 
 ### 代理
 
@@ -77,6 +79,50 @@ Proxy/PlugBotSharp.QQProxy/bin/Debug/net10.0/PlugBotSharp.QQProxy.zip
 ```
 
 把 zip 传到面板「组件」页，加载、启用即可。插件 / 代理的用法和配置写在各自目录的 `README.md` 里（还没有的看 [docs/reference](docs/reference) 的参考手册）。
+
+### NuGet 包
+
+组件工程不克隆仓库也能开发，引用这两个包即可：
+
+| 包 | 用途 | 许可 |
+| --- | --- | --- |
+| `PlugBotSharp.Api` | 组件接口、消息模型、注册器、句柄 | MIT |
+| `PlugBotSharp.MetaGen` | 构建工具：读 `Meta.cs` 生成 `Meta.json`，打包成组件 zip | MIT |
+
+```bash
+dotnet add package PlugBotSharp.Api --version 1.0.0
+dotnet add package PlugBotSharp.MetaGen --version 1.0.0
+```
+
+`PlugBotSharp.MetaGen` 的 targets 会自动导入，不用手写 `Import`。自己打包发布：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build\pack-nuget.ps1 -Version 1.0.0
+```
+
+产物在 `artifacts/packages`。
+
+### 发布到 NuGet（Trusted Publishing）
+
+仓库带 `.github/workflows/publish-nuget.yml`，推 `v*` tag 时自动打包并发布，用 GitHub OIDC 换 1 小时临时 API key，不保存长期密钥。
+
+1. 登录 nuget.org，打开 **Trusted Publishing**，新建策略：
+   - Repository Owner：`Coloryr`
+   - Repository：`PlugBotSharp`
+   - Workflow File：`publish-nuget.yml`（只填文件名，不带 `.github/workflows/`）
+2. GitHub 仓库 **Settings → Secrets and variables → Actions** 添加 `NUGET_USER`，值是 nuget.org 用户名（不是邮箱）
+   - 用户名不是敏感信息，推荐加在 **Variables** 里；也可以加在 **Secrets** 里，workflow 两个都认
+   - nuget.org 登录后点右上角用户名，个人页地址 `https://www.nuget.org/profiles/<用户名>`，尖括号里就是
+3. 推 tag：
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+workflow 会打包 `PlugBotSharp.Api` 和 `PlugBotSharp.MetaGen`，版本取 tag 去掉开头的 `v`。
+
+Fork 仓库发布时，把策略里的 owner / repository 改成自己的。API key 仍可用于手动发布，但不推荐长期保存。
 
 ## 运行要求
 
@@ -260,7 +306,7 @@ Nugets/                     组件运行时自动补全的 NuGet 包
 | 部分 | 协议 |
 | --- | --- |
 | 启动器、核心、面板、测试 | AGPL-3.0-or-later（[LICENSE](LICENSE)） |
-| 组件 API（`PlugBotSharp.Api`） | MIT（[LICENSE-MIT](LICENSE-MIT)） |
+| 组件 API（`PlugBotSharp.Api`）和构建工具（`PlugBotSharp.MetaGen`） | MIT（[LICENSE-MIT](LICENSE-MIT)） |
 | 各平台运行库和代理、示例插件 / 运行库 / 代理 | Apache-2.0（[LICENSE-APACHE-2.0](LICENSE-APACHE-2.0)）/ MIT |
 
 基于 `PlugBotSharp.Api` 开发的插件可以自由选择协议；修改宿主并分发时需要按 AGPL 公开修改后的源码。

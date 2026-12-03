@@ -26,7 +26,7 @@
 | `build/` | `MetaGen` | 从 `Meta.cs` 生成 `Meta.json` 的工具（可打包成 NuGet） |
 | `build/` | `ComponentPackage.targets` | 组件打包：生成清单并把清单里声明的 dll 打成一个 zip |
 
-许可：`PlugBotSharp`（启动器）、`PlugBotSharp.Core`、`PlugBotSharp.Web`、`PlugBotSharp.Tests` 是 AGPL-3.0-or-later；`PlugBotSharp.Api` 是 MIT；`QQLib` / `OneBotLib` / `KookLib` / `DiscordLib` / `GitHubLib` 和六个代理是 Apache-2.0；`DemoPlugin` / `DemoLib` / `ProxyDemo` 是 MIT。
+许可：`PlugBotSharp`（启动器）、`PlugBotSharp.Core`、`PlugBotSharp.Web`、`PlugBotSharp.Tests` 是 AGPL-3.0-or-later；`PlugBotSharp.Api` 和 `MetaGen` 是 MIT；`QQLib` / `OneBotLib` / `KookLib` / `DiscordLib` / `GitHubLib` 和六个代理是 Apache-2.0；`DemoPlugin` / `DemoLib` / `ProxyDemo` 是 MIT。
 
 `PlugBotSharp.Core` 内部按职责分目录，命名空间还是 `PlugBotSharp.Core`，组件里的 `using` 不用改：
 

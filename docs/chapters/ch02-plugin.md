@@ -45,6 +45,17 @@ Plugin/EchoPlugin/
 - `MetaGen` 只参与构建（`ReferenceOutputAssembly="false"`），用来生成 `Meta.json`
 - 最后那行 Import 让构建结束后自动把清单和 dll 打成 zip
 
+组件不在本仓库、从 NuGet 开发时，把上面两个 `ProjectReference` 和 `Import` 换成：
+
+```xml
+<ItemGroup>
+  <PackageReference Include="PlugBotSharp.Api" Version="1.0.0" />
+  <PackageReference Include="PlugBotSharp.MetaGen" Version="1.0.0" />
+</ItemGroup>
+```
+
+`MetaGen` 包会自动导入打包 targets，不用再写 `Import`。
+
 ## 2. 写清单 Meta.cs
 
 ```csharp

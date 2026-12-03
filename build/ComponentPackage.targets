@@ -1,5 +1,13 @@
 <Project>
 
+  <PropertyGroup>
+    <!--
+      组件输出目录要带上 PackageReference 的 dll：
+      MetaGen 反射读 Meta.Info 时需要 PlugBotSharp.Api，类库默认不复制 NuGet 依赖
+    -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
   <!--
     组件打包（插件 / 代理）：
     1. 构建完成后由 build/MetaGen 读取 Meta.cs 生成清单（Meta.json）

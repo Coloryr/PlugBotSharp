@@ -11,8 +11,10 @@
   <Project Path="Plugin/McPingPlugin/McPingPlugin.csproj" />
   <Project Path="Plugin/QaPlugin/QaPlugin.csproj" />
   <Project Path="Plugin/QuotaPlugin/QuotaPlugin.csproj" />
+  <Project Path="Plugin/GroupNotifyPlugin/GroupNotifyPlugin.csproj" />
   <Project Path="Plugin/SystemInfoPlugin/SystemInfoPlugin.csproj" />
   <Project Path="Plugin/McmodPlugin/McmodPlugin.csproj" />
+  <Project Path="Plugin/GitHubCardPlugin/GitHubCardPlugin.csproj" />
   <Project Path="Proxy/PlugBotSharp.GsCoreProxy/PlugBotSharp.GsCoreProxy.csproj" />
   <Project Path="Proxy/PlugBotSharp.DiscordProxy/PlugBotSharp.DiscordProxy.csproj" />
   <Project Path="Proxy/PlugBotSharp.GitHubProxy/PlugBotSharp.GitHubProxy.csproj" />
