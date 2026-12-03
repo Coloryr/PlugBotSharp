@@ -108,7 +108,7 @@ public sealed class WebView2HtmlRenderer : IHtmlRenderer
             {
                 try
                 {
-                    result.TrySetResult(await RenderCoreAsync(html, width, maxHeight));
+                    result.TrySetResult(await RenderCoreAsync(html, width, maxHeight, timeoutMs));
                 }
                 catch (Exception e)
                 {
@@ -306,7 +306,7 @@ public sealed class WebView2HtmlRenderer : IHtmlRenderer
     /// <summary>
     /// 真正渲染一页
     /// </summary>
-    private async Task<byte[]> RenderCoreAsync(string html, int width, int maxHeight)
+    private async Task<byte[]> RenderCoreAsync(string html, int width, int maxHeight, int timeoutMs)
     {
         if (_controller is null || _core is null)
         {
@@ -317,19 +317,23 @@ public sealed class WebView2HtmlRenderer : IHtmlRenderer
 
         var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        void Handler(object? sender, CoreWebView2NavigationCompletedEventArgs args)
+        // 等 DOMContentLoaded 就够了：NavigationCompleted 要等所有图片加载完，
+        // README 图片慢的时候会把整个渲染拖过超时
+        void OnDom(object? sender, CoreWebView2DOMContentLoadedEventArgs args)
         {
-            if (args.IsSuccess)
-            {
-                loaded.TrySetResult();
-            }
-            else
+            loaded.TrySetResult();
+        }
+
+        void OnNav(object? sender, CoreWebView2NavigationCompletedEventArgs args)
+        {
+            if (!args.IsSuccess)
             {
                 loaded.TrySetException(new HtmlRenderException("页面加载失败：" + args.WebErrorStatus));
             }
         }
 
-        _core.NavigationCompleted += Handler;
+        _core.DOMContentLoaded += OnDom;
+        _core.NavigationCompleted += OnNav;
         _core.NavigateToString(html);
 
         try
@@ -338,14 +342,17 @@ public sealed class WebView2HtmlRenderer : IHtmlRenderer
         }
         finally
         {
-            _core.NavigationCompleted -= Handler;
+            _core.DOMContentLoaded -= OnDom;
+            _core.NavigationCompleted -= OnNav;
         }
 
         await Task.Delay(120);
 
         // README 里的远端图片可能要十几秒（raw.githubusercontent.com 很慢），等到都加载完，
-        // 或者 4 秒没进展；总共最多 20 秒，别把 RenderTimeoutMs 撑爆
-        var deadline = DateTime.UtcNow.AddSeconds(20);
+        // 或者一段时间没进展；总预算按渲染超时留出截图和处理的时间
+        var budget = Math.Clamp(timeoutMs - 6000, 2000, 20000);
+        var deadline = DateTime.UtcNow.AddMilliseconds(budget);
+        var idleLimit = Math.Clamp((int)(budget / 5.0), 1000, 5000) / 80;
         var lastPending = int.MaxValue;
         var idle = 0;
 
@@ -375,7 +382,7 @@ public sealed class WebView2HtmlRenderer : IHtmlRenderer
                 idle++;
 
                 // 图片一直不动（多半是加载不出来），别死等
-                if (idle > 50)
+                if (idle > idleLimit)
                 {
                     break;
                 }

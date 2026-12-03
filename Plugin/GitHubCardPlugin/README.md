@@ -148,7 +148,7 @@ dotnet build Plugin/GitHubCardPlugin/GitHubCardPlugin.csproj
 2. **用户卡片**：请求 `https://api.github.com/users/{login}`，取显示名、简介、公司、位置、主页、Twitter 和各项计数，`BuildUser` 拼用户卡片
 3. `GitHubCardHtml` 拼一张卡片 HTML，`WebView2HtmlRenderer` 在专用 STA 线程创建屏幕外窗口，`NavigateToString` 后按 `#root` 高度调整视口，`CapturePreviewAsync` 截 PNG
 4. **README 命令**：仓库再请求 `/repos/{owner}/{repo}/readme`，用 `Accept: application/vnd.github.html+json` 让 GitHub 直接返回渲染好的 README HTML；没有 README 就回一句提示，不出图
-5. `BuildReadme` 拼一张单独的 README HTML（顶部带仓库名和链接），README 里的图片由 WebView2 按绝对地址加载，最多等 2 秒
+5. `BuildReadme` 拼一张单独的 README HTML（顶部带仓库名和链接）；README 里的相对图片地址会先按默认分支补成 raw 地址，再由插件并发下载转成 data URI 内嵌，渲染时不用等网络（单张最大 1.5MB、最多 12 张、总预算约 1.1MB）
 6. 图片分别按 `card` / `user` / `readme` 缓存，缓存键里带实际主题；PNG 写到 `Configs/githubcard/images`，用 `ImageFileMessage` 发出去，一小时前的图和超过 100 张的旧图会自动清理
 7. qqproxy 群聊 / 单聊且 `QQUrlButton` 打开时，把 PNG 传到 `/v2/media-images` 换 `qqbot-media://` 引用，写进 markdown 正文，按钮（`JumpHttp`）挂同一条消息；引用记到实例目录的 `media.json`，按 MD5 复用，超过 80 张删最旧的
 8. 「渲染内容」面板通过 `IPanelView` 的 `panelAction` 读 / 存字段，预览走同一套 WebView2 渲染器，返回 data URI 给面板显示

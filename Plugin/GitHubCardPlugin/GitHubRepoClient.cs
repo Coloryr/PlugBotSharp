@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace GitHubCardPlugin;
 
@@ -159,6 +160,21 @@ public sealed class GitHubRepoClient : IGitHubRepoClient, IDisposable
     /// </summary>
     private const int MaxReadmeBytes = 800 * 1024;
 
+    /// <summary>
+    /// README 里最多内嵌几张图，太多就不折腾了
+    /// </summary>
+    private const int MaxInlineImages = 12;
+
+    /// <summary>
+    /// 单张图最大字节数
+    /// </summary>
+    private const int MaxInlineBytes = 1_500_000;
+
+    /// <summary>
+    /// 内嵌图片 base64 的总预算，别把 NavigateToString 撑爆
+    /// </summary>
+    private const int MaxInlineTotal = 1_100_000;
+
     private readonly HttpClient _http;
 
     /// <summary>
@@ -213,7 +229,10 @@ public sealed class GitHubRepoClient : IGitHubRepoClient, IDisposable
 
                 if (readme.Length > 0)
                 {
-                    info = info with { ReadmeHtml = readme };
+                    info = info with
+                    {
+                        ReadmeHtml = await InlineImagesAsync(readme, repo, info.DefaultBranch, accessToken)
+                    };
                 }
             }
 
@@ -352,6 +371,188 @@ public sealed class GitHubRepoClient : IGitHubRepoClient, IDisposable
             // README 拉不到就只渲染仓库卡片，不影响主流程
             return "";
         }
+    }
+
+    /// <summary>
+    /// README 里的图片先下下来转成 data URI：WebView2 直接加载远端图又慢又容易裂
+    /// </summary>
+    private async Task<string> InlineImagesAsync(string html, GitHubRepoRef repo, string branch,
+        string? accessToken)
+    {
+        if (!html.Contains("<img", StringComparison.OrdinalIgnoreCase))
+        {
+            return html;
+        }
+
+        // srcset 里的地址浏览器会优先用，统一删掉走 src
+        html = Regex.Replace(html, @"\s+srcset\s*=\s*""[^""]*""", "", RegexOptions.IgnoreCase);
+
+        var pattern = @"<img\b[^>]*?\bsrc\s*=\s*""([^""]+)""";
+
+        var srcs = Regex.Matches(html, pattern, RegexOptions.IgnoreCase)
+            .Select(match => match.Groups[1].Value)
+            .Where(src => !src.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.Ordinal)
+            .Take(MaxInlineImages)
+            .ToList();
+
+        if (srcs.Count == 0)
+        {
+            return html;
+        }
+
+        var rawBase = $"https://raw.githubusercontent.com/{repo.Owner}/{repo.Name}/{branch}/";
+        var githubBase = $"https://github.com/{repo.Owner}/{repo.Name}/raw/{branch}/";
+
+        var budget = MaxInlineTotal;
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        using var lifetime = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var gate = new SemaphoreSlim(6);
+
+        var downloads = await Task.WhenAll(srcs.Select(async src =>
+        {
+            try
+            {
+                await gate.WaitAsync(lifetime.Token);
+            }
+            catch
+            {
+                return (Src: src, Data: ((byte[] Data, string Type)?)null);
+            }
+
+            try
+            {
+                var urls = ResolveImageUrls(src, rawBase, githubBase);
+
+                return (Src: src, Data: await DownloadImageAsync(urls, accessToken, lifetime.Token));
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }));
+
+        foreach (var (src, data) in downloads)
+        {
+            if (data is null)
+            {
+                continue;
+            }
+
+            var encoded = Convert.ToBase64String(data.Value.Data);
+
+            if (encoded.Length > budget)
+            {
+                continue;
+            }
+
+            budget -= encoded.Length;
+            map[src] = "data:" + data.Value.Type + ";base64," + encoded;
+        }
+
+        if (map.Count == 0)
+        {
+            return html;
+        }
+
+        return Regex.Replace(html, pattern, match =>
+        {
+            var src = match.Groups[1].Value;
+
+            return map.TryGetValue(src, out var dataUri) ? match.Value.Replace(src, dataUri) : match.Value;
+        }, RegexOptions.IgnoreCase);
+    }
+
+    /// <summary>
+    /// 图片地址换成可下载的绝对地址：相对路径先试 github.com 的 raw，再试 raw.githubusercontent.com
+    /// </summary>
+    private static List<string> ResolveImageUrls(string src, string rawBase, string githubBase)
+    {
+        var urls = new List<string>();
+
+        if (src.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || src.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            urls.Add(src.Replace("&amp;", "&"));
+
+            return urls;
+        }
+
+        if (src.StartsWith("//", StringComparison.Ordinal))
+        {
+            urls.Add("https:" + src);
+
+            return urls;
+        }
+
+        var path = src.Replace("&amp;", "&").TrimStart('/');
+
+        if (path.StartsWith("./", StringComparison.Ordinal))
+        {
+            path = path[2..];
+        }
+
+        urls.Add(githubBase + path);
+        urls.Add(rawBase + path);
+
+        return urls;
+    }
+
+    /// <summary>
+    /// 下载一张图，地址挨个试，失败换下一个
+    /// </summary>
+    private async Task<(byte[] Data, string Type)?> DownloadImageAsync(List<string> urls, string? accessToken,
+        CancellationToken cancellationToken)
+    {
+        foreach (var url in urls)
+        {
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+
+                request.Headers.TryAddWithoutValidation("User-Agent", "PlugBotSharp-GitHubCard/1.0");
+                request.Headers.TryAddWithoutValidation("Accept", "image/*");
+
+                if (!string.IsNullOrWhiteSpace(accessToken))
+                {
+                    request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + accessToken.Trim());
+                }
+
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+                timeout.CancelAfter(TimeSpan.FromSeconds(8));
+
+                using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    continue;
+                }
+
+                var type = response.Content.Headers.ContentType?.MediaType ?? "";
+
+                if (!type.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var data = await response.Content.ReadAsByteArrayAsync(timeout.Token);
+
+                if (data.Length is 0 or > MaxInlineBytes)
+                {
+                    continue;
+                }
+
+                return (data, type);
+            }
+            catch
+            {
+                // 换下一个地址再试
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

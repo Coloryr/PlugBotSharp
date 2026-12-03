@@ -289,6 +289,38 @@ public class GitHubCardPluginTests : ComponentTestBase
     }
 
     [Fact]
+    public async Task Client_inlines_relative_readme_images()
+    {
+        var handler = new StubHandler(request =>
+        {
+            var uri = request.RequestUri!;
+
+            if (uri.AbsolutePath.EndsWith("/readme", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("<p><img src=\"pics/a.png\" alt=\"a\"></p>", Encoding.UTF8,
+                        "text/html")
+                };
+            }
+
+            if (uri.Host is "github.com" or "raw.githubusercontent.com")
+            {
+                return Image([1, 2, 3, 4], "image/png");
+            }
+
+            return Json(RepoJson);
+        });
+
+        using var client = new GitHubRepoClient(handler);
+
+        var info = await client.GetAsync("", new GitHubRepoRef("octocat", "Hello-World"), false, true, 5000);
+
+        Assert.Contains("data:image/png;base64,", info.ReadmeHtml);
+        Assert.DoesNotContain("src=\"pics/a.png\"", info.ReadmeHtml);
+    }
+
+    [Fact]
     public async Task Client_embeds_the_avatar_as_data_uri()
     {
         var handler = new StubHandler(request =>

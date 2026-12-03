@@ -401,7 +401,7 @@ public static class GitHubCardHtml
         {
             html.Append("<div class=\"readme-more\" id=\"readme-more\" hidden>")
                 .Append("README 较长，只显示了前 ").Append(limit)
-                .Append("px；可在设置里调大 ReadmeMaxHeight")
+                .Append("px")
                 .Append("</div>");
 
             html.Append("""
