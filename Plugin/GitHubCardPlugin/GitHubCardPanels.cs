@@ -175,7 +175,18 @@ public static class GitHubCardPanels
             Kind = "generic",
             Title = "渲染内容",
             Description = "勾选卡片上要显示的字段，预览当前配置的效果",
-            Html = Html
+            Html = Html,
+            Buttons =
+            [
+                new PanelButton
+                {
+                    Key = "clear-cache",
+                    Name = "清理缓存",
+                    Description = "删掉已经渲染好的卡片图片，下次查询重新渲染",
+                    Style = "danger",
+                    Confirm = true
+                }
+            ]
         };
     }
 
@@ -184,12 +195,33 @@ public static class GitHubCardPanels
     /// </summary>
     public static Task<PanelResult> Invoke(PluginMain plugin, string key, JsonNode? argument = null)
     {
+        if (key == "clear-cache")
+        {
+            var (count, bytes) = plugin.ClearImageCache();
+
+            return Task.FromResult(PanelResult.Success(
+                $"已清理 {count} 张图片，释放 {FormatSize(bytes)}"));
+        }
+
         if (key != "fields")
         {
             return Task.FromResult(PanelResult.Fail("未知操作：" + key));
         }
 
         return Handle(plugin, argument);
+    }
+
+    /// <summary>
+    /// 把字节数写成 MB / KB
+    /// </summary>
+    private static string FormatSize(long bytes)
+    {
+        return bytes switch
+        {
+            >= 1024 * 1024 => (bytes / 1024.0 / 1024.0).ToString("0.0") + " MB",
+            >= 1024 => (bytes / 1024.0).ToString("0.0") + " KB",
+            _ => bytes + " B"
+        };
     }
 
     /// <summary>

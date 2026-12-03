@@ -15,7 +15,7 @@ public static partial class QQApi
     /// <param name="data">图片二进制</param>
     /// <param name="fileName">文件名，扩展名要和图片格式一致</param>
     /// <returns>引用地址和图片 id，失败返回 null</returns>
-    public static async Task<(string Url, string ImageId)?> UploadMarkdownImageAsync(string token,
+    public static async Task<(string Url, string ImageId, string PreviewUrl)?> UploadMarkdownImageAsync(string token,
         byte[] data, string fileName)
     {
         if (data.Length == 0)
@@ -82,7 +82,7 @@ public static partial class QQApi
             return null;
         }
 
-        return (done.Url, done.ImageId);
+        return (done.Url, done.ImageId, done.PreviewUrl ?? "");
     }
 
     /// <summary>

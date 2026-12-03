@@ -109,6 +109,7 @@ dotnet build Plugin/GitHubCardPlugin/GitHubCardPlugin.csproj
 - 预览使用当前保存的主题和宽度；勾选改完点「保存」才会写进配置
 - 头像和 topics 仍在「配置」页的 `ShowAvatar` / `ShowTopics` 控制
 - 字段存在 `Config.json` 的 `repoFields` / `userFields` 里，换配置后图片缓存会清空
+- 面板顶部有「清理缓存」按钮（会先确认），清空内存缓存并删掉 `images` 目录里已渲染的 PNG，下次查询重新渲染
 
 ## 配置
 

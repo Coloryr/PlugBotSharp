@@ -343,25 +343,50 @@ public sealed class WebView2HtmlRenderer : IHtmlRenderer
 
         await Task.Delay(120);
 
-        // README 里可能有远端图片，等它们加载完再量高度；最多等 2 秒
-        for (var i = 0; i < 40; i++)
+        // README 里的远端图片可能要十几秒（raw.githubusercontent.com 很慢），等到都加载完，
+        // 或者 4 秒没进展；总共最多 20 秒，别把 RenderTimeoutMs 撑爆
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        var lastPending = int.MaxValue;
+        var idle = 0;
+
+        while (DateTime.UtcNow < deadline)
         {
+            var pending = -1;
+
             try
             {
-                var ready = await _core.ExecuteScriptAsync(
-                    "document.readyState === 'complete' && Array.from(document.images).every(function (img) { return img.complete; })");
+                var json = await _core.ExecuteScriptAsync(
+                    "(function(){var imgs=Array.from(document.images);return imgs.filter(function(i){return !i.complete;}).length;})()");
 
-                if (ready == "true")
-                {
-                    break;
-                }
+                int.TryParse(json, out pending);
             }
             catch
             {
                 break;
             }
 
-            await Task.Delay(50);
+            if (pending == 0)
+            {
+                break;
+            }
+
+            if (pending == lastPending)
+            {
+                idle++;
+
+                // 图片一直不动（多半是加载不出来），别死等
+                if (idle > 50)
+                {
+                    break;
+                }
+            }
+            else
+            {
+                lastPending = pending;
+                idle = 0;
+            }
+
+            await Task.Delay(80);
         }
 
         var heightJson = await _core.ExecuteScriptAsync(
@@ -386,7 +411,7 @@ public sealed class WebView2HtmlRenderer : IHtmlRenderer
         height = Math.Clamp(height, 140, Math.Max(400, maxHeight));
 
         SetBounds(width, height);
-        await Task.Delay(180);
+        await Task.Delay(250);
 
         using var stream = new MemoryStream();
 

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -63,6 +64,11 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
     /// 内嵌图片用的素材图缓存，落在实例目录的 media.json
     /// </summary>
     private MediaCache? _media;
+
+    /// <summary>
+    /// 素材图的外网预览地址，短时效，只放内存不写盘
+    /// </summary>
+    private readonly ConcurrentDictionary<string, (string Url, long At)> _previews = new();
 
     /// <summary>
     /// 分发句柄，注册阶段拿到
@@ -349,14 +355,15 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
                 return false;
             }
 
-            var url = await MediaUrlAsync(image);
+            var media = await MediaUrlAsync(image);
 
-            if (string.IsNullOrEmpty(url))
+            if (media is null)
             {
                 return false;
             }
 
-            var obj = QQMessage.WithInlineImage(reply, url);
+            var (url, width, height) = media.Value;
+            var obj = QQMessage.WithInlineImage(reply, url, width, height);
 
             if (obj is null)
             {
@@ -365,7 +372,13 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
 
             var payload = JsonSerializer.SerializeToNode(obj, QQJsonContext.Default.SendGroupMessageObj)!;
 
-            return await SendOneAsync(message, new RawMessage(QQMessage.SendName, payload));
+            Logger?.Debug($"内嵌图片：{url} {width}x{height}");
+
+            var sent = await SendOneAsync(message, new RawMessage(QQMessage.SendName, payload));
+
+            Logger?.Debug($"内嵌图片发送{(sent ? "成功" : "失败，退回两条消息")}：{url}");
+
+            return sent;
         }
         catch (Exception e)
         {
@@ -376,16 +389,16 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
     }
 
     /// <summary>
-    /// 拿图片的 Markdown 引用：公网地址直接用，本地图先传素材库，按 MD5 记到 media.json
+    /// 拿图片的 Markdown 地址和尺寸：本地图先传素材库，优先用外网预览地址，客户端更认
     /// </summary>
-    private async Task<string?> MediaUrlAsync(BaseMessage image)
+    private async Task<(string Url, int Width, int Height)?> MediaUrlAsync(BaseMessage image)
     {
         switch (image)
         {
             case ImageUrlMessage link:
-                return link.Url;
+                return (link.Url, 0, 0);
             case ImageFileMessage file when file.File.StartsWith("http", StringComparison.OrdinalIgnoreCase):
-                return file.File;
+                return (file.File, 0, 0);
         }
 
         var bytes = await ReadImageAsync(image);
@@ -396,11 +409,14 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
         }
 
         var (data, name) = bytes.Value;
+        var (width, height) = ImageSize(data) ?? (0, 0);
         var md5 = Convert.ToHexString(MD5.HashData(data)).ToLowerInvariant();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
-        if (_media is not null && _media.TryGet(md5, out var cached))
+        // 预览地址短时效，只在内存里留 10 分钟，不写盘
+        if (_previews.TryGetValue(md5, out var preview) && now - preview.At < 600)
         {
-            return cached.Url;
+            return (preview.Url, width, height);
         }
 
         var token = _token;
@@ -423,6 +439,11 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
             return null;
         }
 
+        if (!string.IsNullOrEmpty(uploaded.Value.PreviewUrl))
+        {
+            _previews[md5] = (uploaded.Value.PreviewUrl, now);
+        }
+
         if (_media is not null)
         {
             _media.Set(new MediaItemObj
@@ -430,13 +451,34 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
                 Md5 = md5,
                 Url = uploaded.Value.Url,
                 ImageId = uploaded.Value.ImageId,
-                At = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                At = now
             });
 
             await _media.PruneAsync(token);
         }
 
-        return uploaded.Value.Url;
+        var markdown = string.IsNullOrEmpty(uploaded.Value.PreviewUrl)
+            ? uploaded.Value.Url
+            : uploaded.Value.PreviewUrl;
+
+        return (markdown, width, height);
+    }
+
+    /// <summary>
+    /// 从 PNG 头里取宽高，QQ 的 markdown 图片要带尺寸才认
+    /// </summary>
+    private static (int Width, int Height)? ImageSize(byte[] data)
+    {
+        if (data.Length < 24
+            || data[0] != 0x89 || data[1] != 0x50 || data[2] != 0x4E || data[3] != 0x47)
+        {
+            return null;
+        }
+
+        var width = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(16));
+        var height = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(20));
+
+        return width > 0 && height > 0 ? (width, height) : null;
     }
 
     /// <summary>

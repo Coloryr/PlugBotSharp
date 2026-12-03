@@ -83,6 +83,35 @@ public class McPingPluginTests : ComponentTestBase
     }
 
     [Fact]
+    public async Task Panel_clears_the_cache_and_images()
+    {
+        var plugin = CreatePlugin();
+
+        try
+        {
+            Directory.CreateDirectory(plugin.ImageDirectory);
+
+            var file = Path.Combine(plugin.ImageDirectory, "probe.png");
+
+            await File.WriteAllBytesAsync(file, [1, 2, 3]);
+
+            var view = Assert.Single(plugin.GetPanelView());
+
+            Assert.Contains(view.Buttons, item => item.Key == "clear-cache");
+
+            var result = await plugin.InvokePanelAction("clear-cache");
+
+            Assert.True(result.Ok);
+            Assert.Contains("已清理", result.Message);
+            Assert.False(File.Exists(file));
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
     public void Help_text_is_editable()
     {
         var config = new McPingConfig

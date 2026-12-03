@@ -469,6 +469,7 @@ public class GitHubCardPluginTests : ComponentTestBase
         Assert.Contains("<h1>标题</h1>", html);
         Assert.Contains("max-height:500px", html);
         Assert.Contains("readme-more", html);
+        Assert.Contains("<base href=\"https://raw.githubusercontent.com/octocat/Hello-World/main/\">", html);
     }
 
     [Fact]
@@ -1175,6 +1176,31 @@ public class GitHubCardPluginTests : ComponentTestBase
         Assert.Equal(1100, second.Config.Width);
         Assert.Equal("light", second.Config.Theme);
         Assert.Equal("自定义帮助", second.Config.Help);
+    }
+
+    [Fact]
+    public async Task Panel_clears_the_image_cache()
+    {
+        var renderer = new FakeRenderer();
+        var plugin = CreatePlugin(new FakeClient(), renderer);
+
+        try
+        {
+            await SendAsync(plugin, "/gh octocat/Hello-World");
+
+            Assert.NotEmpty(Directory.GetFiles(plugin.ImageFolder, "*.png"));
+            Assert.Contains(plugin.GetPanelView()[0].Buttons, item => item.Key == "clear-cache");
+
+            var result = await plugin.InvokePanelAction("clear-cache");
+
+            Assert.True(result.Ok);
+            Assert.Contains("已清理", result.Message);
+            Assert.Empty(Directory.GetFiles(plugin.ImageFolder, "*.png"));
+        }
+        finally
+        {
+            plugin.Unload();
+        }
     }
 
     [Fact]

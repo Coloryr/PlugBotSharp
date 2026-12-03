@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.Sockets;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using McPingPlugin.Ping;
 using McPingPlugin.Render;
 using NLog;
@@ -14,7 +15,7 @@ namespace McPingPlugin;
 /// <summary>
 /// Minecraft 服务器查询插件：收到命令去 ping，把结果画成图片回过去
 /// </summary>
-public class PluginMain : IBasePlugin
+public class PluginMain : IBasePlugin, IPanelView
 {
     /// <summary>
     /// 图片保留多久，过期的会在下一次生成图片时删掉
@@ -144,6 +145,102 @@ public class PluginMain : IBasePlugin
     }
 
     /// <inheritdoc/>
+    /// <inheritdoc/>
+    public List<PanelView> GetPanelView()
+    {
+        return
+        [
+            new PanelView
+            {
+                Kind = "generic",
+                Title = "缓存",
+                Description = "清理查询结果缓存和已经生成的图片",
+                Buttons =
+                [
+                    new PanelButton
+                    {
+                        Key = "clear-cache",
+                        Name = "清理缓存",
+                        Description = "删掉查询结果缓存和 Images 目录里的图片，下次查询重新拉取和渲染",
+                        Style = "danger",
+                        Confirm = true
+                    }
+                ]
+            }
+        ];
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelResult> InvokePanelAction(string key, JsonNode? argument = null)
+    {
+        if (key != "clear-cache")
+        {
+            return Task.FromResult(PanelResult.Fail("未知操作：" + key));
+        }
+
+        var results = _cache.Count;
+
+        _cache.Clear();
+
+        var (count, bytes) = ClearImages();
+
+        return Task.FromResult(PanelResult.Success(
+            $"已清理 {results} 条结果缓存、{count} 张图片，释放 {FormatSize(bytes)}"));
+    }
+
+    /// <summary>
+    /// 删掉 Images 目录里的图片
+    /// </summary>
+    /// <returns>文件数和字节数</returns>
+    private (int Count, long Bytes) ClearImages()
+    {
+        var count = 0;
+        long bytes = 0;
+
+        try
+        {
+            var directory = ImageDirectory;
+
+            if (!Directory.Exists(directory))
+            {
+                return (0, 0);
+            }
+
+            foreach (var file in Directory.GetFiles(directory, "*.png"))
+            {
+                try
+                {
+                    bytes += new FileInfo(file).Length;
+                    File.Delete(file);
+                    count++;
+                }
+                catch
+                {
+                    // 删不掉就跳过
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Warn(e, "清理图片缓存失败");
+        }
+
+        return (count, bytes);
+    }
+
+    /// <summary>
+    /// 把字节数写成 MB / KB
+    /// </summary>
+    private static string FormatSize(long bytes)
+    {
+        return bytes switch
+        {
+            >= 1024 * 1024 => (bytes / 1024.0 / 1024.0).ToString("0.0") + " MB",
+            >= 1024 => (bytes / 1024.0).ToString("0.0") + " KB",
+            _ => bytes + " B"
+        };
+    }
+
     public Dictionary<string, ConfigMap> ConfigMap()
     {
         var config = _config;

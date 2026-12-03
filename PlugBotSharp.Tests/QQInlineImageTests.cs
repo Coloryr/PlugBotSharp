@@ -55,14 +55,24 @@ public class QQInlineImageTests
     }
 
     [Fact]
-    public void Merged_message_is_markdown_with_the_image_first()
+    public void Merged_message_is_markdown_with_the_image_only()
     {
         var obj = QQMessage.WithInlineImage(Mergeable(), "qqbot-media://image/v1/abc");
 
         Assert.NotNull(obj);
         Assert.Equal(2, obj!.MsgType);
-        Assert.Equal("![图片](qqbot-media://image/v1/abc)\n\n@a/b", obj.Markdown!.Content);
+        Assert.Equal("![图片](qqbot-media://image/v1/abc)", obj.Markdown!.Content);
+        Assert.True(obj.Markdown.ForceVerifyImageResource);
         Assert.Equal("打开仓库", obj.Keyboard!.Content!.Rows[0].Buttons[0].RenderData.Label);
+    }
+
+    [Fact]
+    public void Merged_message_keeps_the_image_size()
+    {
+        var obj = QQMessage.WithInlineImage(Mergeable(), "qqbot-media://image/v1/abc", 900, 400);
+
+        Assert.NotNull(obj);
+        Assert.Equal("![图片 #900px #400px](qqbot-media://image/v1/abc)", obj!.Markdown!.Content);
     }
 
     [Fact]

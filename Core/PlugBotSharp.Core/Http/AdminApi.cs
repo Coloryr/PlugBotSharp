@@ -684,8 +684,8 @@ internal static class AdminApi
             state,
             folder,
             states = StateRegistry.Get(ComponentManager.FindObject(meta.Id)),
-            // 只有代理支持自定义面板，插件和运行库这里是空数组
-            buttons = PanelButtons((assembly as ProxyAssembly)?.Proxy)
+            // 插件、代理只要实现了 IPanelView 都能在列表里放按钮
+            buttons = PanelButtons(ComponentManager.FindObject(meta.Id))
         };
     }
 

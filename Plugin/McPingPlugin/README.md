@@ -80,6 +80,13 @@ dotnet build Plugin/McPingPlugin/McPingPlugin.csproj
 | `last` | 最近一次查询的服务器和延迟 |
 | `recent` | 最近查过的服务器 → 类型 / 人数 / 延迟 |
 
+## 清理缓存
+
+设置页多一个「缓存」标签，点「清理缓存」（会先弹确认）会：
+
+- 清空查询结果缓存，下次查询重新 ping
+- 删掉 `Images` 目录里已经生成的 PNG，释放磁盘
+
 ## 和旧版 McPing 的对照
 
 | 旧版 `config.json` | 现在 |

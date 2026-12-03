@@ -167,8 +167,11 @@ public static class QQMessage
     /// </summary>
     /// <param name="message">原来的消息，图片和按钮从这里取</param>
     /// <param name="url">图片地址，qqbot-media://image/v1/xxx 或者公网地址</param>
+    /// <param name="width">图片宽度，给了就写进 markdown 的尺寸标记</param>
+    /// <param name="height">图片高度，给了就写进 markdown 的尺寸标记</param>
     /// <returns>拼不出消息返回 null</returns>
-    public static SendGroupMessageObj? WithInlineImage(BaseMessage message, string url)
+    public static SendGroupMessageObj? WithInlineImage(BaseMessage message, string url,
+        int width = 0, int height = 0)
     {
         var keyboard = FindKeyboard(message);
 
@@ -177,15 +180,17 @@ public static class QQMessage
             return null;
         }
 
-        var content = FindMarkdown(message);
-        var image = $"![图片]({url})";
+        // QQ 的 markdown 图片要带尺寸标记才认：![说明 #宽px #高px](地址)
+        var alt = width > 0 && height > 0 ? $"图片 #{width}px #{height}px" : "图片";
 
         return new SendGroupMessageObj
         {
             MsgType = 2,
             Markdown = new MessageMarkdownObj
             {
-                Content = string.IsNullOrEmpty(content) ? image : image + "\n\n" + content
+                // 图片转存失败就别发出去，qqproxy 会退回「图片 + 按钮」两条
+                Content = $"![{alt}]({url})",
+                ForceVerifyImageResource = true
             },
             Keyboard = keyboard
         };

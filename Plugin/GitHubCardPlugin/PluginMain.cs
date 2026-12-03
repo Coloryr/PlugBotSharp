@@ -291,6 +291,44 @@ public class PluginMain : IBasePlugin, IPanelView
     }
 
     /// <summary>
+    /// 清理图片缓存：内存里的条目和 images 目录的 PNG
+    /// </summary>
+    /// <returns>删掉的文件数和释放的字节数</returns>
+    internal (int Count, long Bytes) ClearImageCache()
+    {
+        _imageCache.Clear();
+
+        var count = 0;
+        long bytes = 0;
+
+        try
+        {
+            if (Directory.Exists(ImageFolder))
+            {
+                foreach (var file in Directory.GetFiles(ImageFolder, "*.png"))
+                {
+                    try
+                    {
+                        bytes += new FileInfo(file).Length;
+                        File.Delete(file);
+                        count++;
+                    }
+                    catch
+                    {
+                        // 删不掉就跳过，不影响结果
+                    }
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Warn(e, "清理图片缓存失败");
+        }
+
+        return (count, bytes);
+    }
+
+    /// <summary>
     /// 保存面板勾选的字段
     /// </summary>
     internal (bool Ok, string Message) SaveFields(IReadOnlyList<string> repoFields, IReadOnlyList<string> userFields)

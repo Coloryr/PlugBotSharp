@@ -372,7 +372,7 @@ public static class GitHubCardHtml
     {
         var html = new StringBuilder();
 
-        AppendTheme(html, config, theme);
+        AppendTheme(html, config, theme, ReadmeBase(info));
         html.Append("<div id=\"").Append(RootId).Append("\"><div class=\"readme-card readme-page\">");
         html.Append("<div class=\"readme-head\"><div class=\"readme-heading\">")
             .Append("<span class=\"readme-title\">README</span>")
@@ -567,9 +567,20 @@ public static class GitHubCardHtml
     }
 
     /// <summary>
+    /// README 里相对图片的基地址：GitHub 的 raw 目录
+    /// </summary>
+    private static string ReadmeBase(GitHubRepoInfo info)
+    {
+        var branch = string.IsNullOrWhiteSpace(info.DefaultBranch) ? "master" : info.DefaultBranch.Trim();
+
+        return $"https://raw.githubusercontent.com/{info.Owner}/{info.Name}/{branch}/";
+    }
+
+    /// <summary>
     /// 写 HTML 头和主题变量
     /// </summary>
-    private static void AppendTheme(StringBuilder html, GitHubCardConfig config, string? theme)
+    private static void AppendTheme(StringBuilder html, GitHubCardConfig config, string? theme,
+        string? baseUrl = null)
     {
         var dark = string.Equals(theme ?? config.Theme, "dark", StringComparison.OrdinalIgnoreCase);
         var text = dark ? "#e6edf3" : "#1f2328";
@@ -592,7 +603,15 @@ public static class GitHubCardHtml
         html.Append("--card-from:").Append(cardFrom).Append(';');
         html.Append("--card-to:").Append(cardTo).Append(';');
         html.Append("--glow:").Append(glow).Append(';');
-        html.Append("}").Append(BaseCss).Append("</style></head><body>");
+        html.Append("}").Append(BaseCss).Append("</style>");
+
+        // README 里的图片多是相对路径（pics/image.png），没 base 会全部裂图
+        if (!string.IsNullOrEmpty(baseUrl))
+        {
+            html.Append("<base href=\"").Append(Encode(baseUrl)).Append("\">");
+        }
+
+        html.Append("</head><body>");
     }
 
     /// <summary>
