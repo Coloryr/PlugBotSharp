@@ -99,11 +99,9 @@ public class QuotaPluginTests
     [Fact]
     public void Custom_command_and_template_are_used()
     {
-        var (plugin, _) = Create(null, map =>
-        {
-            SetString(map, "Command", "/q");
-            SetString(map, "Template", "剩 {left} 条（{date}）");
-        });
+        var (plugin, _) = Create(null, map => SetString(map, "Command", "/q"));
+
+        plugin.SetTemplate("剩 {left} 条（{date}）");
 
         var text = Assert.IsType<TextMessage>(Assert.Single(Send(plugin, "/q"))).Text;
 
@@ -161,7 +159,9 @@ public class QuotaPluginTests
     {
         var (plugin, _) = Create("""
             { "Date": "__DATE__", "Groups": { "group-1": 500 } }
-            """.Replace("__DATE__", Today), map => SetString(map, "Template", "已用 {percent}%"));
+            """.Replace("__DATE__", Today));
+
+        plugin.SetTemplate("已用 {percent}%");
 
         Assert.Equal("已用 50%", Assert.IsType<TextMessage>(Assert.Single(Send(plugin, "/额度"))).Text);
     }
@@ -215,9 +215,8 @@ public class QuotaPluginTests
         Assert.Equal("剩余 {left}/{limit}\n已用 {percent}%", data["template"]!.GetValue<string>());
         Assert.Equal("剩余 988/1000\n已用 1%", data["preview"]!.GetValue<string>());
 
-        // 配置项同步，重新载入也还在
-        Assert.Equal("剩余 {left}/{limit}\\n已用 {percent}%",
-            ((ConfigStringMap)plugin.ConfigMap()["Template"]).Value);
+        // 内容只在面板里改，配置页不再重复一份
+        Assert.Equal("剩余 {left}/{limit}\\n已用 {percent}%", plugin.Template);
 
         var reloaded = new QuotaPlugin.PluginMain();
 
@@ -281,15 +280,14 @@ public class QuotaPluginTests
     }
 
     [Fact]
-    public void Config_has_only_command_limit_and_template()
+    public void Config_has_only_command_and_limit()
     {
         var plugin = new QuotaPlugin.PluginMain();
 
         Assert.Equal(
-            new[] { "Command", "Limit", "Template" },
+            new[] { "Command", "Limit" },
             plugin.ConfigMap().Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray());
     }
-
     /// <summary>
     /// 造一个插件，实例目录里放好 quota.json
     /// </summary>

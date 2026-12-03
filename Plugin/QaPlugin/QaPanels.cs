@@ -194,8 +194,15 @@ public static class QaPanels
             status('保存中…');
 
             window.panelAction('answers', { action: 'save', items: items }).then(function (res) {
+              // 有条目被跳过时先不刷新，把卡片留着让人照着提示改
+              if (res.message) {
+                status(res.message);
+
+                return;
+              }
+
               apply(res.data);
-              status(res.message || '已保存');
+              status('已保存');
             }).catch(function (err) {
               status('保存失败：' + (err && err.message ? err.message : err));
             });
@@ -393,7 +400,7 @@ public static class QaPanels
               ? input(matrix.content, '图片地址，或者相对 Configs/qa 的路径', function (value) {
                 matrix.content = value;
               })
-              : textarea(matrix.content, '和键盘一起发的文本，可以多行', function (value) {
+              : textarea(matrix.content, '和键盘一起发的文本，可以多行；留空就只发按钮', function (value) {
                 matrix.content = value;
               });
 
@@ -573,8 +580,15 @@ public static class QaPanels
             status('保存中…');
 
             window.panelAction('keyboards', { action: 'save', items: matrices }).then(function (res) {
+              // 有条目被跳过时先不刷新，把卡片留着让人照着提示改
+              if (res.message) {
+                status(res.message);
+
+                return;
+              }
+
               apply(res.data);
-              status(res.message || '已保存');
+              status('已保存');
             }).catch(function (err) {
               status('保存失败：' + (err && err.message ? err.message : err));
             });

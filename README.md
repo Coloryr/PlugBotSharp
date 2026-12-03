@@ -34,7 +34,7 @@
 | 组件 | id | 说明 |
 | --- | --- | --- |
 | [DemoPlugin](Plugin/DemoPlugin) | `demo` | 示例插件：文本、markdown、内嵌键盘、卡片、引用、自定义事件、发送拦截 |
-| [GitHubCardPlugin](Plugin/GitHubCardPlugin) | `githubcard` | GitHub 仓库卡片：默认渲染卡片，`/gh readme` 单独渲染 README，支持深色 / 浅色主题 |
+| [GitHubCardPlugin](Plugin/GitHubCardPlugin) | `githubcard` | GitHub 仓库 / 用户卡片：默认渲染卡片，用户名渲染用户，`/gh readme` 单独渲染 README，指令最后可加 `dark` / `light`；qqproxy 把图片内嵌进 markdown 带网址按钮（一条消息）；渲染字段可勾选并预览，帮助信息可编辑 |
 | [McmodPlugin](Plugin/McmodPlugin) | `mcmod` | MC百科模组搜索：按关键词查模组，返回 mcmod.cn 条目链接，支持版本 / 加载器筛选 |
 | [McPingPlugin](Plugin/McPingPlugin) | `mcping` | Minecraft 服务器状态查询：Java / 基岩版 ping、SRV、MOTD 渲染成图片 |
 | [QaPlugin](Plugin/QaPlugin) | `qa` | 问答组件：文本 / 图片问答 + 按钮矩阵，按钮可发指令 / 打开网页，可设点击权限 |
@@ -294,7 +294,7 @@ Nugets/                     组件运行时自动补全的 NuGet 包
 
 - 实例是否已**启用**，凭证 / Token 是否填对
 - 平台侧是否把消息推到了正确地址（QQ 看回调地址和签名，OneBot 看 ws 连接，Discord 看 Intents）
-- QQ 群聊只能被动回复，同一条消息最多回 5 次，超了就不会再发
+- QQ 群聊只能被动回复，同一条消息最多回 5 次，超了就不会再发；回复进群这类事件带的是 `event_id`，同样是被动回复
 - 到「调试」页模拟一条消息，先确认插件本身有回复
 
 **日志在哪**

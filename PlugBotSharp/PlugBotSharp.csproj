@@ -20,6 +20,7 @@
     <ProjectReference Include="..\Lib\PlugBotSharp.QQLib\PlugBotSharp.QQLib.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Lib\PlugBotSharp.OneBotLib\PlugBotSharp.OneBotLib.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Plugin\DemoPlugin\DemoPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\Plugin\GitHubCardPlugin\GitHubCardPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Plugin\McPingPlugin\McPingPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Plugin\McmodPlugin\McmodPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\Plugin\QaPlugin\QaPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
@@ -51,6 +52,9 @@
     </DeployComponent>
     <DeployComponent Include="Components\demo">
       <Zip>..\Plugin\DemoPlugin\bin\$(Configuration)\$(TargetFramework)\DemoPlugin.zip</Zip>
+    </DeployComponent>
+    <DeployComponent Include="Components\githubcard">
+      <Zip>..\Plugin\GitHubCardPlugin\bin\$(Configuration)\$(TargetFramework)\GitHubCardPlugin.zip</Zip>
     </DeployComponent>
     <DeployComponent Include="Components\mcping">
       <Zip>..\Plugin\McPingPlugin\bin\$(Configuration)\$(TargetFramework)\McPingPlugin.zip</Zip>

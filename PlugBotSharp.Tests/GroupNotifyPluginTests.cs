@@ -35,9 +35,77 @@ public class GroupNotifyPluginTests : ComponentTestBase
     }
 
     [Fact]
+    public async Task Joining_also_notifies_the_bound_user()
+    {
+        var plugin = Create();
+
+        await SendAsync(plugin, new TextMessage("/绑定通知"), MessageSenderType.User, "user-1");
+
+        ProxyMessage? context = null;
+        BaseMessage? sent = null;
+
+        plugin.SendOverride = (msg, reply) =>
+        {
+            context = msg;
+            sent = reply;
+
+            return Task.CompletedTask;
+        };
+
+        await SendAsync(plugin, new GroupAddRobotMessage { GroupOpenId = "g1", OperatorOpenId = "op" });
+
+        Assert.Equal(MessageSenderType.User, context!.SenderType);
+        Assert.Equal("user-1", context.Target);
+        Assert.Contains("g1", Assert.IsType<TextMessage>(sent).Text);
+    }
+
+    [Fact]
+    public async Task Join_notice_is_skipped_without_a_target()
+    {
+        var plugin = Create();
+
+        var called = false;
+
+        plugin.SendOverride = (_, _) =>
+        {
+            called = true;
+
+            return Task.CompletedTask;
+        };
+
+        await SendAsync(plugin, new GroupAddRobotMessage { GroupOpenId = "g1" });
+
+        Assert.False(called);
+    }
+
+    [Fact]
+    public async Task Join_notice_can_be_turned_off_with_empty_text()
+    {
+        var plugin = Create();
+
+        await SendAsync(plugin, new TextMessage("/绑定通知"), MessageSenderType.User, "user-1");
+        plugin.SetReplies(plugin.Welcome, plugin.LeaveText, "");
+
+        var called = false;
+
+        plugin.SendOverride = (_, _) =>
+        {
+            called = true;
+
+            return Task.CompletedTask;
+        };
+
+        await SendAsync(plugin, new GroupAddRobotMessage { GroupOpenId = "g1" });
+
+        Assert.False(called);
+    }
+
+    [Fact]
     public async Task Empty_welcome_is_silent()
     {
-        var plugin = Create(map => SetString(map, "Welcome", ""));
+        var plugin = Create();
+
+        plugin.SetReplies("", plugin.LeaveText, plugin.JoinText);
 
         var replies = await SendAsync(plugin, new GroupAddRobotMessage { GroupOpenId = "g1" });
 
@@ -48,7 +116,9 @@ public class GroupNotifyPluginTests : ComponentTestBase
     [Fact]
     public async Task Welcome_can_use_variables()
     {
-        var plugin = Create(map => SetString(map, "Welcome", "欢迎 {operator} 加入 {group}"));
+        var plugin = Create();
+
+        plugin.SetReplies("欢迎 {operator} 加入 {group}", plugin.LeaveText, plugin.JoinText);
 
         var replies = await SendAsync(plugin,
             new GroupAddRobotMessage { GroupOpenId = "g1", OperatorOpenId = "op1" });
@@ -80,11 +150,9 @@ public class GroupNotifyPluginTests : ComponentTestBase
     [Fact]
     public async Task Leaving_sends_the_configured_notification()
     {
-        var plugin = Create(map =>
-        {
-            SetString(map, "LeaveNotify", "admin-group");
-            SetString(map, "LeaveText", "退出 {group}，操作者 {operator}");
-        });
+        var plugin = Create(map => SetString(map, "LeaveNotify", "admin-group"));
+
+        plugin.SetReplies(plugin.Welcome, "退出 {group}，操作者 {operator}", plugin.JoinText);
 
         ProxyMessage? context = null;
         BaseMessage? sent = null;
@@ -173,12 +241,12 @@ public class GroupNotifyPluginTests : ComponentTestBase
     }
 
     [Fact]
-    public void Config_has_the_four_items()
+    public void Config_only_has_target_and_commands()
     {
         var plugin = new GroupNotifyPlugin.PluginMain();
 
         Assert.Equal(
-            new[] { "BindCommand", "LeaveNotify", "LeaveNotifyGroup", "LeaveText", "UnbindCommand", "Welcome" },
+            new[] { "AllowBind", "BindCommand", "LeaveNotify", "LeaveNotifyGroup", "UnbindCommand" },
             plugin.ConfigMap().Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray());
     }
 
@@ -208,6 +276,43 @@ public class GroupNotifyPluginTests : ComponentTestBase
         Assert.Contains("私聊", Assert.IsType<TextMessage>(Assert.Single(replies)).Text);
         Assert.Equal("", plugin.NotifyTarget);
         Assert.Equal("none", plugin.NotifyKind);
+    }
+
+    [Fact]
+    public async Task Bind_is_ignored_when_the_switch_is_off()
+    {
+        var plugin = Create();
+
+        var map = plugin.ConfigMap();
+
+        SetBool(map, "AllowBind", false);
+        plugin.UpdateMap(map);
+
+        Assert.False(plugin.AllowBind);
+
+        var replies = await SendAsync(plugin, new TextMessage("/绑定通知"), MessageSenderType.User, "user-1");
+
+        Assert.Empty(replies);
+        Assert.Equal("", plugin.NotifyTarget);
+        Assert.Equal("none", plugin.NotifyKind);
+    }
+
+    [Fact]
+    public async Task Unbind_is_ignored_when_the_switch_is_off()
+    {
+        var plugin = Create();
+
+        await SendAsync(plugin, new TextMessage("/绑定通知"), MessageSenderType.User, "user-1");
+
+        var map = plugin.ConfigMap();
+
+        SetBool(map, "AllowBind", false);
+        plugin.UpdateMap(map);
+
+        var replies = await SendAsync(plugin, new TextMessage("/解绑通知"), MessageSenderType.User, "user-1");
+
+        Assert.Empty(replies);
+        Assert.Equal("user-1", plugin.NotifyTarget);
     }
 
     [Fact]
@@ -267,6 +372,8 @@ public class GroupNotifyPluginTests : ComponentTestBase
 
         Assert.Equal("回复内容", view.Title);
         Assert.Contains("id=\"welcome\"", view.Html);
+        Assert.DoesNotContain("id=\"allowBind\"", view.Html);
+        Assert.Contains("id=\"join\"", view.Html);
         Assert.Contains("id=\"leave\"", view.Html);
         Assert.Contains("panelAction", view.Html);
 
@@ -274,11 +381,13 @@ public class GroupNotifyPluginTests : ComponentTestBase
             plugin.InvokePanelAction("reply", new JsonObject { ["action"] = "load" }).GetAwaiter().GetResult().Data);
 
         Assert.Equal(plugin.Welcome, data["welcome"]!.GetValue<string>());
+        Assert.Equal(plugin.JoinText.Replace("\\n", "\n"), data["joinText"]!.GetValue<string>());
         Assert.Equal(plugin.LeaveText.Replace("\\n", "\n"), data["leaveText"]!.GetValue<string>());
         Assert.Contains("感谢邀请", data["welcomePreview"]!.GetValue<string>());
         Assert.Equal("", data["notify"]!.GetValue<string>());
         Assert.Equal("none", data["notifyKind"]!.GetValue<string>());
         Assert.Equal("/绑定通知", data["bindCommand"]!.GetValue<string>());
+        Assert.True(data["allowBind"]!.GetValue<bool>());
 
         var variables = data["variables"]!.AsArray().Select(item => item!["name"]!.GetValue<string>()).ToArray();
 
@@ -296,6 +405,7 @@ public class GroupNotifyPluginTests : ComponentTestBase
         {
             ["action"] = "save",
             ["welcome"] = "欢迎 {operator} 来到 {group}",
+            ["joinText"] = "加入 {group}",
             ["leaveText"] = "已退出 {group}（{time}）"
         }).GetAwaiter().GetResult();
 
@@ -304,10 +414,12 @@ public class GroupNotifyPluginTests : ComponentTestBase
         var data = Assert.IsType<JsonObject>(saved.Data);
 
         Assert.Equal("欢迎 示例操作者 来到 示例群", data["welcomePreview"]!.GetValue<string>());
+        Assert.Equal("加入 示例群", data["joinPreview"]!.GetValue<string>());
         Assert.StartsWith("已退出 示例群（", data["leavePreview"]!.GetValue<string>());
 
         // 配置页同步，重读后也还在
         Assert.Equal("欢迎 {operator} 来到 {group}", plugin.Welcome);
+        Assert.Equal("加入 {group}", plugin.JoinText);
         Assert.Equal("已退出 {group}（{time}）", plugin.LeaveText);
 
         plugin.Reload();
@@ -324,6 +436,7 @@ public class GroupNotifyPluginTests : ComponentTestBase
         {
             ["action"] = "save",
             ["welcome"] = "第一行\n第二行",
+            ["joinText"] = "进群",
             ["leaveText"] = "通知"
         }).GetAwaiter().GetResult();
 
@@ -355,7 +468,7 @@ public class GroupNotifyPluginTests : ComponentTestBase
     {
         var plugin = Create();
 
-        plugin.SetReplies("临时欢迎", "临时通知");
+        plugin.SetReplies("临时欢迎", "临时通知", "临时进群");
 
         var reset = plugin.InvokePanelAction("reply", new JsonObject { ["action"] = "reset" })
             .GetAwaiter().GetResult();

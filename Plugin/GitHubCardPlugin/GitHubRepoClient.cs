@@ -57,6 +57,47 @@ public sealed record GitHubRepoInfo(
     string ReadmeHtml);
 
 /// <summary>
+/// GitHub 用户信息
+/// </summary>
+/// <param name="Login">登录名</param>
+/// <param name="Name">显示名</param>
+/// <param name="HtmlUrl">GitHub 页面</param>
+/// <param name="AvatarUrl">头像地址</param>
+/// <param name="AvatarDataUri">头像 data URI</param>
+/// <param name="Bio">简介</param>
+/// <param name="Company">公司</param>
+/// <param name="Blog">主页</param>
+/// <param name="Location">位置</param>
+/// <param name="Twitter">Twitter 用户名</param>
+/// <param name="Type">User / Organization</param>
+/// <param name="Followers">关注者</param>
+/// <param name="Following">正在关注</param>
+/// <param name="PublicRepos">公开仓库</param>
+/// <param name="PublicGists">公开 Gist</param>
+/// <param name="CreatedAt">加入时间</param>
+/// <param name="UpdatedAt">资料更新时间</param>
+/// <param name="Hireable">是否接受工作邀请</param>
+public sealed record GitHubUserInfo(
+    string Login,
+    string Name,
+    string HtmlUrl,
+    string AvatarUrl,
+    string AvatarDataUri,
+    string Bio,
+    string Company,
+    string Blog,
+    string Location,
+    string Twitter,
+    string Type,
+    int Followers,
+    int Following,
+    int PublicRepos,
+    int PublicGists,
+    DateTimeOffset? CreatedAt,
+    DateTimeOffset? UpdatedAt,
+    bool Hireable);
+
+/// <summary>
 /// GitHub 接口出错，消息可以直接给用户看
 /// </summary>
 public sealed class GitHubApiException : Exception
@@ -87,6 +128,18 @@ public interface IGitHubRepoClient
     /// <returns>仓库信息</returns>
     Task<GitHubRepoInfo> GetAsync(string accessToken, GitHubRepoRef repo, bool fetchAvatar, bool includeReadme,
         int timeoutMs, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 拉一个用户
+    /// </summary>
+    /// <param name="accessToken">GitHub Token，可空</param>
+    /// <param name="user">用户</param>
+    /// <param name="fetchAvatar">是否把头像也拉下来嵌成 data URI</param>
+    /// <param name="timeoutMs">超时（毫秒）</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>用户信息</returns>
+    Task<GitHubUserInfo> GetUserAsync(string accessToken, GitHubUserRef user, bool fetchAvatar, int timeoutMs,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -148,7 +201,7 @@ public sealed class GitHubRepoClient : IGitHubRepoClient, IDisposable
 
             if (!response.IsSuccessStatusCode)
             {
-                throw CreateStatusError(response);
+                throw CreateStatusError(response, "仓库不存在，或者没有访问权限");
             }
 
             var json = await response.Content.ReadAsStringAsync(timeout.Token);
@@ -163,6 +216,69 @@ public sealed class GitHubRepoClient : IGitHubRepoClient, IDisposable
                     info = info with { ReadmeHtml = readme };
                 }
             }
+
+            if (fetchAvatar && info.AvatarDataUri.Length == 0 && info.AvatarUrl.Length > 0)
+            {
+                var avatar = await FetchAvatarAsync(info.AvatarUrl, timeoutMs, cancellationToken);
+
+                if (avatar.Length > 0)
+                {
+                    info = info with { AvatarDataUri = avatar };
+                }
+            }
+
+            return info;
+        }
+        catch (OperationCanceledException e) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new GitHubApiException("请求超时", e);
+        }
+        catch (HttpRequestException e)
+        {
+            throw new GitHubApiException("网络请求失败：" + e.Message, e);
+        }
+        catch (JsonException e)
+        {
+            throw new GitHubApiException("GitHub 接口返回的数据格式不对", e);
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task<GitHubUserInfo> GetUserAsync(string accessToken, GitHubUserRef user, bool fetchAvatar,
+        int timeoutMs, CancellationToken cancellationToken = default)
+    {
+        if (timeoutMs <= 0)
+        {
+            timeoutMs = 10_000;
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        timeout.CancelAfter(timeoutMs);
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                $"{Api}/users/{Uri.EscapeDataString(user.Login)}");
+
+            request.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
+            request.Headers.TryAddWithoutValidation("User-Agent", "PlugBotSharp-GitHubCard/1.0");
+            request.Headers.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
+
+            if (!string.IsNullOrWhiteSpace(accessToken))
+            {
+                request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + accessToken.Trim());
+            }
+
+            using var response = await _http.SendAsync(request, timeout.Token);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw CreateStatusError(response, "用户不存在，或者没有访问权限");
+            }
+
+            var json = await response.Content.ReadAsStringAsync(timeout.Token);
+            var info = ParseUser(json, user);
 
             if (fetchAvatar && info.AvatarDataUri.Length == 0 && info.AvatarUrl.Length > 0)
             {
@@ -294,11 +410,11 @@ public sealed class GitHubRepoClient : IGitHubRepoClient, IDisposable
     /// <summary>
     /// 把非 2xx 的状态转成用户能看懂的异常
     /// </summary>
-    private static GitHubApiException CreateStatusError(HttpResponseMessage response)
+    private static GitHubApiException CreateStatusError(HttpResponseMessage response, string notFound)
     {
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            return new GitHubApiException("仓库不存在，或者没有访问权限");
+            return new GitHubApiException(notFound);
         }
 
         if (response.StatusCode == HttpStatusCode.Unauthorized)
@@ -318,6 +434,61 @@ public sealed class GitHubRepoClient : IGitHubRepoClient, IDisposable
         }
 
         return new GitHubApiException($"GitHub 接口返回 HTTP {(int)response.StatusCode}");
+    }
+
+    /// <summary>
+    /// 解析用户 JSON
+    /// </summary>
+    private static GitHubUserInfo ParseUser(string json, GitHubUserRef user)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            throw new GitHubApiException("GitHub 接口返回的数据格式不对");
+        }
+
+        var login = ReadString(root, "login");
+
+        if (login.Length == 0)
+        {
+            login = user.Login;
+        }
+
+        var htmlUrl = ReadString(root, "html_url");
+
+        if (htmlUrl.Length == 0)
+        {
+            htmlUrl = $"https://github.com/{login}";
+        }
+
+        var type = ReadString(root, "type");
+
+        if (type.Length == 0)
+        {
+            type = "User";
+        }
+
+        return new GitHubUserInfo(
+            login,
+            ReadString(root, "name"),
+            htmlUrl,
+            ReadString(root, "avatar_url"),
+            "",
+            ReadString(root, "bio"),
+            ReadString(root, "company"),
+            ReadString(root, "blog"),
+            ReadString(root, "location"),
+            ReadString(root, "twitter_username"),
+            type,
+            ReadInt(root, "followers"),
+            ReadInt(root, "following"),
+            ReadInt(root, "public_repos"),
+            ReadInt(root, "public_gists"),
+            ReadDate(root, "created_at"),
+            ReadDate(root, "updated_at"),
+            ReadBool(root, "hireable"));
     }
 
     /// <summary>

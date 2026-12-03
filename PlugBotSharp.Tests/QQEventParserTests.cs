@@ -137,6 +137,63 @@ public class QQEventParserTests
     }
 
     [Fact]
+    public void Group_events_carry_the_event_id_for_a_passive_reply()
+    {
+        var added = Parse("""
+            {
+              "op": 0,
+              "t": "GROUP_ADD_ROBOT",
+              "id": "GROUP_ADD_ROBOT:test",
+              "d": { "group_openid": "GROUP", "op_member_openid": "OPERATOR", "timestamp": 1784570534 }
+            }
+            """)!;
+        var removed = Parse("""
+            {
+              "op": 0,
+              "t": "GROUP_DEL_ROBOT",
+              "id": "GROUP_DEL_ROBOT:test",
+              "d": { "group_openid": "GROUP", "op_member_openid": "OPERATOR", "timestamp": 1784570535 }
+            }
+            """)!;
+
+        // 回复进群这类事件用 event_id，算被动回复，不占主动消息额度
+        Assert.Null(added.ReplyId);
+        Assert.Equal("GROUP_ADD_ROBOT:test", added.ReplyEventId);
+        Assert.Equal("GROUP_DEL_ROBOT:test", removed.ReplyEventId);
+    }
+
+    [Fact]
+    public void Member_events_have_no_passive_reply_id()
+    {
+        var message = Parse("""
+            {
+              "op": 0,
+              "t": "GROUP_MEMBER_ADD",
+              "id": "GROUP_MEMBER_ADD:test",
+              "d": { "group_openid": "GROUP", "member_openid": "MEMBER", "timestamp": 1784276757 }
+            }
+            """)!;
+
+        // 平台不支持被动回复成员变动，回复只能走主动消息
+        Assert.Null(message.ReplyEventId);
+    }
+
+    [Fact]
+    public void Friend_events_carry_the_event_id_for_a_passive_reply()
+    {
+        var added = Parse("""
+            {
+              "op": 0,
+              "t": "FRIEND_ADD",
+              "id": "FRIEND_ADD:test",
+              "d": { "openid": "USER", "timestamp": 1784570523 }
+            }
+            """)!;
+
+        Assert.Equal("FRIEND_ADD:test", added.ReplyEventId);
+    }
+
+    [Fact]
     public void Group_message_switch_events_become_receive_and_reject_events()
     {
         var on = Assert.IsType<GroupMsgReceiveMessage>(Parse("""

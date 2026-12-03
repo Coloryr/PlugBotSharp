@@ -23,6 +23,11 @@ public sealed class McmodConfig
     public List<string> Heads { get; set; } = DefaultHeads();
 
     /// <summary>
+    /// 帮助信息，默认是内置文案；支持 {head} / {version} / {loader} / {packs}
+    /// </summary>
+    public string Help { get; set; } = DefaultHelp;
+
+    /// <summary>
     /// 用 markdown 发回复，关掉就是纯文本
     /// </summary>
     public bool UseMarkdown { get; set; }
@@ -97,6 +102,33 @@ public sealed class McmodConfig
     };
 
     /// <summary>
+    /// 内置帮助信息，占位符会被替换
+    /// </summary>
+    public const string DefaultHelp = """
+        用法：{head} <关键词> [页码]
+        例：{head} jei
+        例：{head} 机械动力 2
+        最后一个单独的数字会当成页码
+        当前筛选：版本 {version} · 加载器 {loader} · {packs}
+        结果来自 MC百科（mcmod.cn），每条会给出条目链接
+        """;
+
+    /// <summary>
+    /// 算好的帮助文本：占位符换成当前设置
+    /// </summary>
+    public string ResolveHelp()
+    {
+        var head = Heads?.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item))?.Trim() ?? "/mcmod";
+        var text = string.IsNullOrWhiteSpace(Help) ? DefaultHelp : Help;
+
+        return text
+            .Replace("{head}", head)
+            .Replace("{version}", string.IsNullOrWhiteSpace(GameVersion) ? "任意" : GameVersion)
+            .Replace("{loader}", LoaderText)
+            .Replace("{packs}", IncludeModPacks ? "含整合包" : "不含整合包");
+    }
+
+    /// <summary>
     /// 修掉不合理的值，配置文件被手改坏了也能跑
     /// </summary>
     public void Normalize()
@@ -115,6 +147,7 @@ public sealed class McmodConfig
         }
 
         Heads = heads.Count > 0 ? heads : DefaultHeads();
+        Help = string.IsNullOrWhiteSpace(Help) ? DefaultHelp : Help.TrimEnd();
         MaxResults = Math.Clamp(MaxResults, 1, 20);
         CooldownSeconds = Math.Clamp(CooldownSeconds, 0, 3600);
         CacheSeconds = Math.Clamp(CacheSeconds, 0, 3600);
@@ -139,6 +172,15 @@ public sealed class McmodConfig
                 Default = DefaultHeads(),
                 MaxCount = 12,
                 Description = "命令头，一行一个；比如 /mcmod jei、/模组 机械动力"
+            },
+            ["Help"] = new ConfigStringMap
+            {
+                Key = "Help",
+                Value = Help,
+                Default = DefaultHelp,
+                MaxLength = 2000,
+                Multiline = true,
+                Description = "帮助信息：只发 /mcmod 或参数不对时回这段；{head} 命令头、{version} 游戏版本、{loader} 加载器、{packs} 整合包开关，留空用内置"
             },
             ["UseMarkdown"] = new ConfigBoolMap
             {

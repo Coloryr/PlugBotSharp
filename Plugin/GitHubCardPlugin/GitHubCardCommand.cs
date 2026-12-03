@@ -110,6 +110,45 @@ public sealed record GitHubRepoRef(string Owner, string Name)
 }
 
 /// <summary>
+/// GitHub 用户名
+/// </summary>
+/// <param name="Login">登录名</param>
+public sealed record GitHubUserRef(string Login)
+{
+    /// <summary>
+    /// 从用户名或 @用户名 里解析
+    /// </summary>
+    /// <param name="input">输入</param>
+    /// <param name="user">解析结果</param>
+    /// <returns>是否解析成功</returns>
+    public static bool TryParse(string? input, out GitHubUserRef user)
+    {
+        var text = (input ?? "").Trim().TrimStart('@');
+
+        if (text.Length is 0 or > 39 || text[0] == '-' || text[^1] == '-')
+        {
+            user = null!;
+
+            return false;
+        }
+
+        foreach (var ch in text)
+        {
+            if (!char.IsAsciiLetterOrDigit(ch) && ch != '-')
+            {
+                user = null!;
+
+                return false;
+            }
+        }
+
+        user = new GitHubUserRef(text);
+
+        return true;
+    }
+}
+
+/// <summary>
 /// 解析出来的命令类型
 /// </summary>
 public enum GitHubCardCommandKind
@@ -131,6 +170,10 @@ public enum GitHubCardCommandKind
     /// </summary>
     Readme,
     /// <summary>
+    /// 渲染用户卡片
+    /// </summary>
+    User,
+    /// <summary>
     /// 参数不对
     /// </summary>
     Invalid
@@ -143,8 +186,9 @@ public enum GitHubCardCommandKind
 /// <param name="Repo">仓库</param>
 /// <param name="Message">参数不对时要回的内容</param>
 /// <param name="Theme">命令里指定的主题 dark / light，没写就是 null</param>
+/// <param name="User">用户</param>
 public readonly record struct GitHubCardCommand(GitHubCardCommandKind Kind, GitHubRepoRef? Repo = null,
-    string Message = "", string? Theme = null)
+    string Message = "", string? Theme = null, GitHubUserRef? User = null)
 {
     /// <summary>
     /// 是不是本插件的命令
@@ -163,7 +207,7 @@ public static class GitHubCardCommandParser
     /// <param name="text">消息文本</param>
     /// <param name="heads">命令头</param>
     /// <returns>解析结果</returns>
-    public static GitHubCardCommand Parse(string? text, IReadOnlyList<string>? heads)
+    public static GitHubCardCommand Parse(string? text, IReadOnlyList<string>? heads, string? help = null)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -187,32 +231,25 @@ public static class GitHubCardCommandParser
 
         var tokens = rest.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
-        if (tokens.Length == 1 && IsHelp(tokens[0]))
+        string? theme = null;
+        var parts = new List<string>(tokens);
+
+        // 主题只认最后一个词：/gh owner/repo dark
+        if (parts[^1].ToLowerInvariant() is "dark" or "light")
         {
-            return new GitHubCardCommand(GitHubCardCommandKind.Help);
+            theme = parts[^1].ToLowerInvariant();
+            parts.RemoveAt(parts.Count - 1);
+        }
+        else if (parts[0].ToLowerInvariant() is "dark" or "light")
+        {
+            return new GitHubCardCommand(GitHubCardCommandKind.Invalid,
+                Message: "主题写在指令最后面\n" + Usage(head, help));
         }
 
-        string? theme = null;
-        var parts = new List<string>();
-
-        foreach (var token in tokens)
+        if (parts.Any(part => part.ToLowerInvariant() is "dark" or "light"))
         {
-            var value = token.ToLowerInvariant();
-
-            if (value is "dark" or "light")
-            {
-                if (theme is not null)
-                {
-                    return new GitHubCardCommand(GitHubCardCommandKind.Invalid,
-                        Message: "主题只能写一个 dark 或 light\n" + Usage(head));
-                }
-
-                theme = value;
-
-                continue;
-            }
-
-            parts.Add(token);
+            return new GitHubCardCommand(GitHubCardCommandKind.Invalid,
+                Message: "主题只能写一个 dark 或 light\n" + Usage(head, help));
         }
 
         var readme = false;
@@ -228,56 +265,105 @@ public static class GitHubCardCommandParser
             parts.RemoveAt(parts.Count - 1);
         }
 
-        if (parts.Count == 0)
+        if (readme)
         {
-            if (readme)
+            if (parts.Count == 0)
             {
                 return new GitHubCardCommand(GitHubCardCommandKind.Readme, Theme: theme);
             }
 
-            return new GitHubCardCommand(GitHubCardCommandKind.Invalid, Message: "缺少仓库\n" + Usage(head));
+            if (parts.Count == 1 && GitHubRepoRef.TryParse(parts[0], out var readmeRepo))
+            {
+                return new GitHubCardCommand(GitHubCardCommandKind.Readme, readmeRepo, Theme: theme);
+            }
+
+            return new GitHubCardCommand(GitHubCardCommandKind.Invalid,
+                Message: "仓库地址不合法，要 owner/repo 或 GitHub 链接\n" + Usage(head, help));
         }
 
-        if (parts.Count > 1)
-        {
-            return new GitHubCardCommand(GitHubCardCommandKind.Invalid, Message: "参数太多\n" + Usage(head));
-        }
-
-        if (!GitHubRepoRef.TryParse(parts[0], out var repo))
+        if (parts.Count == 0)
         {
             return new GitHubCardCommand(GitHubCardCommandKind.Invalid,
-                Message: "仓库地址不合法，要 owner/repo 或 GitHub 链接\n" + Usage(head));
+                Message: "缺少仓库或用户名\n" + Usage(head, help));
         }
 
-        return new GitHubCardCommand(readme ? GitHubCardCommandKind.Readme : GitHubCardCommandKind.Render, repo,
-            Theme: theme);
+        if (parts[0].Equals("user", StringComparison.OrdinalIgnoreCase))
+        {
+            parts.RemoveAt(0);
+
+            if (parts.Count == 1 && GitHubUserRef.TryParse(parts[0], out var explicitUser))
+            {
+                return new GitHubCardCommand(GitHubCardCommandKind.User, Theme: theme, User: explicitUser);
+            }
+
+            return new GitHubCardCommand(GitHubCardCommandKind.Invalid,
+                Message: "用户名不合法\n" + Usage(head, help));
+        }
+
+        if (parts.Count != 1)
+        {
+            return new GitHubCardCommand(GitHubCardCommandKind.Invalid, Message: "参数太多\n" + Usage(head, help));
+        }
+
+        var target = parts[0];
+
+        if (target.StartsWith('@'))
+        {
+            if (GitHubUserRef.TryParse(target, out var atUser))
+            {
+                return new GitHubCardCommand(GitHubCardCommandKind.User, Theme: theme, User: atUser);
+            }
+
+            return new GitHubCardCommand(GitHubCardCommandKind.Invalid,
+                Message: "用户名不合法\n" + Usage(head, help));
+        }
+
+        if (GitHubRepoRef.TryParse(target, out var repo))
+        {
+            return new GitHubCardCommand(GitHubCardCommandKind.Render, repo, Theme: theme);
+        }
+
+        if (GitHubUserRef.TryParse(target, out var user))
+        {
+            return new GitHubCardCommand(GitHubCardCommandKind.User, Theme: theme, User: user);
+        }
+
+        return new GitHubCardCommand(GitHubCardCommandKind.Invalid,
+            Message: "仓库地址或用户名不合法\n" + Usage(head, help));
     }
+
+    /// <summary>
+    /// 内置帮助信息，{head} / {theme} / {width} 会被替换
+    /// </summary>
+    public const string DefaultHelp = """
+        用法（主题写在最后）：
+          {head} <owner/repo> [dark|light]            渲染仓库卡片
+          {head} <用户名> [dark|light]                渲染用户卡片
+          {head} user <用户名> [dark|light]           渲染用户卡片
+          {head} readme [owner/repo] [dark|light]     渲染 README（不带仓库时用最近查询的仓库）
+        例：{head} torvalds/linux
+        例：{head} torvalds light
+        例：{head} user octocat dark
+        例：{head} readme dark
+        例：{head} readme https://github.com/ppy/osu dark
+        不写 dark / light 时用设置里的默认主题
+        默认主题：{theme}（命令最后写 dark / light 可覆盖） · 宽度 {width}px
+        """;
 
     /// <summary>
     /// 用法说明
     /// </summary>
     /// <param name="head">命令头</param>
+    /// <param name="help">自定义帮助信息，空就用内置</param>
     /// <returns>说明文本</returns>
-    public static string Usage(string head)
+    public static string Usage(string head, string? help = null)
     {
-        return $"""
-            用法：
-              {head} [dark|light] <owner/repo>            渲染仓库卡片
-              {head} [dark|light] readme [owner/repo]     渲染 README（不带仓库时用最近查询的仓库）
-              {head} help                                 查看用法
-            例：{head} torvalds/linux
-            例：{head} light torvalds/linux
-            例：{head} readme dark https://github.com/ppy/osu
-            不写 dark / light 时用设置里的默认主题
-            """;
-    }
+        var text = string.IsNullOrWhiteSpace(help) ? DefaultHelp : help;
 
-    /// <summary>
-    /// 是不是帮助关键词
-    /// </summary>
-    private static bool IsHelp(string token)
-    {
-        return token.ToLowerInvariant() is "help" or "?" or "？" or "帮助" or "用法";
+        return text
+            .Replace("{head}", head)
+            .Replace("{theme}", "深色")
+            .Replace("{width}", "900");
     }
 
     /// <summary>

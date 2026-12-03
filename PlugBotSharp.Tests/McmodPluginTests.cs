@@ -60,10 +60,7 @@ public class McmodPluginTests : ComponentTestBase
     [Theory]
     [InlineData("/mcmod")]
     [InlineData("/mcmod   ")]
-    [InlineData("/mcmod help")]
-    [InlineData("/mcmod 帮助")]
-    [InlineData("/mcmod ?")]
-    public void Empty_or_help_shows_usage(string text)
+    public void Empty_command_shows_usage(string text)
     {
         Assert.Equal(McmodCommandKind.Help, McmodCommandParser.Parse(text, McmodConfig.DefaultHeads()).Kind);
     }
@@ -331,11 +328,45 @@ public class McmodPluginTests : ComponentTestBase
 
         try
         {
-            var text = Assert.IsType<TextMessage>(Assert.Single(await SendAsync(plugin, "/mcmod help"))).Text;
+            var text = Assert.IsType<TextMessage>(Assert.Single(await SendAsync(plugin, "/mcmod"))).Text;
 
             Assert.Contains("用法", text);
             Assert.Contains("mcmod.cn", text);
             Assert.Equal(0, searcher.Calls);
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
+    public void Help_text_is_editable()
+    {
+        var config = new McmodConfig { Help = "自定义：{head} / {version} / {loader} / {packs}" };
+
+        Assert.Equal("自定义：/mcmod / 任意 / 任意 / 不含整合包", config.ResolveHelp());
+    }
+
+    [Fact]
+    public void Custom_help_is_used_in_error_replies()
+    {
+        var command = McmodCommandParser.Parse("/mcmod jei 0", McmodConfig.DefaultHeads(), "自定义用法");
+
+        Assert.Equal(McmodCommandKind.Invalid, command.Kind);
+        Assert.Contains("自定义用法", command.Message);
+    }
+
+    [Fact]
+    public async Task Plugin_replies_the_configured_help()
+    {
+        var plugin = CreatePlugin(map => ((ConfigStringMap)map["Help"]).Value = "自己的帮助：{head}");
+
+        try
+        {
+            var text = Assert.IsType<TextMessage>(Assert.Single(await SendAsync(plugin, "/mcmod"))).Text;
+
+            Assert.Equal("自己的帮助：/mcmod", text);
         }
         finally
         {

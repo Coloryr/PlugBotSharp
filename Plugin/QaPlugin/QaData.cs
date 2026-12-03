@@ -222,7 +222,7 @@ public static class QaStore
     }
 
     /// <summary>
-    /// 校验问答：空命令、空内容、重复命令都丢掉
+    /// 校验问答：空命令、空内容、重复命令都跳过，并说清楚是哪一条、为什么
     /// </summary>
     /// <param name="source">面板提交的列表</param>
     /// <returns>是否成功、提示、清理后的列表</returns>
@@ -230,16 +230,33 @@ public static class QaStore
     {
         var result = new List<QaAnswer>();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var dropped = 0;
+        var skipped = new List<string>();
+        var items = (source ?? []).ToList();
 
-        foreach (var item in source ?? [])
+        for (var i = 0; i < items.Count; i++)
         {
+            var item = items[i];
             var command = (item.Command ?? "").Trim();
             var content = (item.Content ?? "").Trim();
+            var label = command.Length > 0 ? $"「{command}」" : $"第 {i + 1} 条问答";
 
-            if (command.Length == 0 || content.Length == 0 || !used.Add(command))
+            if (command.Length == 0)
             {
-                dropped++;
+                skipped.Add($"{label}没有填命令");
+
+                continue;
+            }
+
+            if (content.Length == 0)
+            {
+                skipped.Add($"{label}没有填内容");
+
+                continue;
+            }
+
+            if (!used.Add(command))
+            {
+                skipped.Add($"{label}的命令和前面重复");
 
                 continue;
             }
@@ -252,9 +269,7 @@ public static class QaStore
             });
         }
 
-        var message = dropped == 0 ? "" : $"已忽略 {dropped} 条空命令、空内容或重复命令";
-
-        return (true, message, result);
+        return (true, Skipped(skipped), result);
     }
 
     /// <summary>
@@ -267,17 +282,43 @@ public static class QaStore
         var result = new List<QaMatrix>();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var errors = new List<string>();
-        var dropped = 0;
+        var skipped = new List<string>();
+        var items = (source ?? []).ToList();
 
-        foreach (var item in source ?? [])
+        for (var index = 0; index < items.Count; index++)
         {
+            var item = items[index];
             var command = (item.Command ?? "").Trim();
             var content = (item.Content ?? "").Trim();
             var rows = CleanRows(item);
+            var label = command.Length > 0 ? $"「{command}」" : $"第 {index + 1} 个矩阵";
 
-            if (command.Length == 0 || content.Length == 0 || rows.Count == 0 || !used.Add(command))
+            if (command.Length == 0)
             {
-                dropped++;
+                skipped.Add($"{label}没有填命令");
+
+                continue;
+            }
+
+            // 文本可以不填，只发按钮；图片必须有地址
+            if (item.Kind == QaContentKind.Image && content.Length == 0)
+            {
+                skipped.Add($"{label}选了图片，但没有填图片地址");
+
+                continue;
+            }
+
+            if (rows.Count == 0)
+            {
+                skipped.Add($"{label}还没有按钮，至少加一行一个按钮");
+
+                continue;
+            }
+
+            // 只有真正能存下来的才占住命令名，免得一条没填完的卡住后面的同名条目
+            if (!used.Add(command))
+            {
+                skipped.Add($"{label}的命令和前面重复");
 
                 continue;
             }
@@ -345,9 +386,19 @@ public static class QaStore
             return (false, string.Join("；", errors), result);
         }
 
-        var message = dropped == 0 ? "" : $"已忽略 {dropped} 条空命令、空内容或重复矩阵";
+        return (true, Skipped(skipped), result);
+    }
 
-        return (true, message, result);
+    /// <summary>
+    /// 把跳过的条目拼成一句提示，空表示全都保存了
+    /// </summary>
+    /// <param name="skipped">跳过的原因</param>
+    /// <returns>给面板看的提示</returns>
+    private static string Skipped(List<string> skipped)
+    {
+        return skipped.Count == 0
+            ? ""
+            : $"已跳过 {skipped.Count} 条：{string.Join("；", skipped)}";
     }
 
     /// <summary>

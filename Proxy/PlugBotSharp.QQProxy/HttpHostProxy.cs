@@ -52,9 +52,10 @@ public class HttpHostProxy : IProxy
     }
 
     /// <inheritdoc/>
-    public Task<SendResult> Send(string target, MessageScene scene, BaseMessage message, string? replyId, int sequence)
+    public Task<SendResult> Send(string target, MessageScene scene, BaseMessage message, string? replyId,
+        int sequence, string? replyEventId = null)
     {
-        return QQApi.Send(_token ?? "", target, scene, message, replyId, sequence);
+        return QQApi.Send(_token ?? "", target, scene, message, replyId, sequence, replyEventId);
     }
 
     /// <summary>

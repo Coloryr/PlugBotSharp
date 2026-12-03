@@ -189,6 +189,8 @@ internal static partial class QQEventParser
             // 群成员加入没有操作者，其余事件的操作者就是当事人自己
             Sender = op.Length == 0 ? member : op,
             Target = group,
+            // 可回复的事件带上 event_id，插件回复时就是被动回复，不占主动消息额度
+            ReplyEventId = SupportsPassiveReply(type) && eventId.Length > 0 ? eventId : null,
             Message = message
         };
     }
@@ -238,6 +240,8 @@ internal static partial class QQEventParser
             Uuid = uuid,
             SenderType = MessageSenderType.User,
             Sender = openId,
+            // 好友类的四个事件都支持用 event_id 被动回复
+            ReplyEventId = eventId.Length > 0 ? eventId : null,
             Message = message
         };
     }
@@ -504,6 +508,16 @@ internal static partial class QQEventParser
         return envelope.Data == null
             ? null
             : JsonUtils.ToObj(envelope.Data.ToJsonString(), QQJsonContext.Default.QQGuildEventObj);
+    }
+
+    /// <summary>
+    /// 平台允许用 event_id 被动回复的群事件：机器人进群 / 退群、群消息推送开关
+    /// </summary>
+    /// <param name="type">事件类型</param>
+    private static bool SupportsPassiveReply(EventType type)
+    {
+        return type is EventType.GroupAddRobot or EventType.GroupDelRobot
+            or EventType.GroupMsgReceive or EventType.GroupMsgReject;
     }
 
     /// <summary>

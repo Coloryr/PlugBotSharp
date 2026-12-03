@@ -60,8 +60,9 @@ public static class McmodCommandParser
     /// </summary>
     /// <param name="text">消息文本</param>
     /// <param name="heads">命令头</param>
+    /// <param name="help">自定义帮助信息，空就用内置</param>
     /// <returns>解析结果</returns>
-    public static McmodCommand Parse(string? text, IReadOnlyList<string>? heads)
+    public static McmodCommand Parse(string? text, IReadOnlyList<string>? heads, string? help = null)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -85,11 +86,6 @@ public static class McmodCommandParser
 
         var tokens = rest.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
-        if (tokens.Length == 1 && IsHelp(tokens[0]))
-        {
-            return new McmodCommand(McmodCommandKind.Help);
-        }
-
         var page = 1;
         var keywordCount = tokens.Length;
 
@@ -99,7 +95,7 @@ public static class McmodCommandParser
             if (parsed < 1 || parsed > MaxPage)
             {
                 return new McmodCommand(McmodCommandKind.Invalid,
-                    Message: $"页码要在 1 - {MaxPage} 之间\n{Usage(head)}");
+                    Message: $"页码要在 1 - {MaxPage} 之间\n{Usage(head, help)}");
             }
 
             page = parsed;
@@ -110,7 +106,7 @@ public static class McmodCommandParser
 
         if (keyword.Length == 0)
         {
-            return new McmodCommand(McmodCommandKind.Invalid, Message: Usage(head));
+            return new McmodCommand(McmodCommandKind.Invalid, Message: Usage(head, help));
         }
 
         if (keyword.Length > MaxKeywordLength)
@@ -126,23 +122,20 @@ public static class McmodCommandParser
     /// 用法说明
     /// </summary>
     /// <param name="head">命令头</param>
+    /// <param name="help">自定义帮助信息，空就用内置</param>
     /// <returns>说明文本</returns>
-    public static string Usage(string head)
+    public static string Usage(string head, string? help = null)
     {
-        return $"""
-            用法：{head} <关键词> [页码]
-            例：{head} jei
-            例：{head} 机械动力 2
-            最后一个单独的数字会当成页码
-            """;
-    }
+        if (!string.IsNullOrWhiteSpace(help))
+        {
+            return help;
+        }
 
-    /// <summary>
-    /// 是不是帮助关键词
-    /// </summary>
-    private static bool IsHelp(string token)
-    {
-        return token.ToLowerInvariant() is "help" or "?" or "？" or "帮助" or "用法";
+        return McmodConfig.DefaultHelp
+            .Replace("{head}", head)
+            .Replace("{version}", "任意")
+            .Replace("{loader}", "任意")
+            .Replace("{packs}", "不含整合包");
     }
 
     /// <summary>

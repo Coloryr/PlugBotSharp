@@ -50,6 +50,9 @@ public class McPingPluginTests : ComponentTestBase
     [InlineData("[::1]:25566", "::1", 25566)]
     [InlineData("[::1]", "::1", null)]
     [InlineData("2001:db8::1", "2001:db8::1", null)]
+    [InlineData("mc.example.com：25566", "mc.example.com", 25566)]
+    [InlineData("mc.example.com：２５５６６", "mc.example.com", 25566)]
+    [InlineData("[::1]：25566", "::1", 25566)]
     public void Address_is_parsed(string input, string host, int? port)
     {
         Assert.True(ServerAddress.TryParse(input, out var address));
@@ -80,6 +83,46 @@ public class McPingPluginTests : ComponentTestBase
     }
 
     [Fact]
+    public void Help_text_is_editable()
+    {
+        var config = new McPingConfig
+        {
+            Head = "/mc",
+            DefaultServer = "play.example.com",
+            Help = "自己写：{prefix} / {server} / 默认{default}"
+        };
+
+        Assert.Equal("自己写：/mc / play.example.com / 默认\n只发 /mc 时查询默认服务器：play.example.com",
+            config.ResolveHelp());
+    }
+
+    [Fact]
+    public void Custom_help_is_used_in_error_replies()
+    {
+        var command = McPingCommandParser.Parse("/mc a b c", "/mc", "", "自定义用法");
+
+        Assert.Equal(McPingCommandKind.Invalid, command.Kind);
+        Assert.Contains("自定义用法", command.Message);
+    }
+
+    [Fact]
+    public async Task Plugin_replies_the_configured_help()
+    {
+        var plugin = CreatePlugin(new() { ["Help"] = "自己的帮助：{prefix}" });
+
+        try
+        {
+            var replies = await SendAsync(plugin, "/mc");
+
+            Assert.Equal("自己的帮助：/mc", Assert.IsType<TextMessage>(Assert.Single(replies)).Text);
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
     public void Command_without_argument_and_default_returns_help()
     {
         var command = McPingCommandParser.Parse("/mc", "/mc", "");
@@ -92,6 +135,10 @@ public class McPingPluginTests : ComponentTestBase
     [InlineData("/mc mc.example.com", "mc.example.com")]
     [InlineData("/mc mc.example.com 25566", "mc.example.com:25566")]
     [InlineData("/MC play.example.com", "play.example.com")]
+    [InlineData("/mc mc.example.com：25566", "mc.example.com:25566")]
+    [InlineData("/mc mc.example.com：２５５６６", "mc.example.com:25566")]
+    [InlineData("/mc mc.example.com： 25566", "mc.example.com:25566")]
+    [InlineData("/mc mc.example.com ２５５６６", "mc.example.com:25566")]
     public void Command_with_address_is_a_query(string text, string address)
     {
         var command = McPingCommandParser.Parse(text, "/mc", "");
@@ -107,6 +154,15 @@ public class McPingPluginTests : ComponentTestBase
     public void Other_messages_are_ignored(string text)
     {
         Assert.False(McPingCommandParser.Parse(text, "/mc", "").IsCommand);
+    }
+
+    [Fact]
+    public void Chinese_colon_without_a_port_is_rejected()
+    {
+        var command = McPingCommandParser.Parse("/mc mc.example.com：", "/mc", "");
+
+        Assert.Equal(McPingCommandKind.Invalid, command.Kind);
+        Assert.Contains("不合法", command.Message);
     }
 
     [Fact]

@@ -107,6 +107,121 @@ public static class QQMessage
     }
 
     /// <summary>
+    /// 找内容里的图片，图片可以和按钮并成一条 markdown 发
+    /// </summary>
+    /// <param name="message">要发的消息</param>
+    /// <returns>没有图片返回 null</returns>
+    public static BaseMessage? FindImage(BaseMessage message)
+    {
+        return message switch
+        {
+            ImageMessage or ImageFileMessage or ImageUrlMessage => message,
+            ListMessage list => list.Messages.Select(FindImage).FirstOrDefault(x => x is not null),
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// 找内容里的键盘，QQ 的键盘挂在 qq.send 的 payload 上
+    /// </summary>
+    /// <param name="message">要发的消息</param>
+    /// <returns>没有键盘返回 null</returns>
+    public static KeyboardObj? FindKeyboard(BaseMessage message)
+    {
+        return message switch
+        {
+            RawMessage raw when raw.Name == SendName => KeyboardOf(raw),
+            ListMessage list => list.Messages.Select(FindKeyboard).FirstOrDefault(x => x is not null),
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// 找内容里的 markdown 文本，内嵌图片时当正文
+    /// </summary>
+    /// <param name="message">要发的消息</param>
+    /// <returns>没有 markdown 返回 null</returns>
+    public static string? FindMarkdown(BaseMessage message)
+    {
+        return message switch
+        {
+            MarkdownMessage markdown => markdown.Content,
+            RawMessage raw when raw.Name == SendName => MarkdownOf(raw),
+            ListMessage list => list.Messages.Select(FindMarkdown)
+                .FirstOrDefault(x => !string.IsNullOrEmpty(x)),
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// 图片和按钮能不能并成一条：图片走素材管理内嵌进 markdown，按钮挂在同一条消息上
+    /// </summary>
+    /// <param name="message">要发的消息</param>
+    public static bool CanInlineImage(BaseMessage message)
+    {
+        return FindImage(message) is not null && FindKeyboard(message) is not null;
+    }
+
+    /// <summary>
+    /// 把图片写成 markdown 图片、按钮挂上，合成一条 msg_type=2 的消息
+    /// </summary>
+    /// <param name="message">原来的消息，图片和按钮从这里取</param>
+    /// <param name="url">图片地址，qqbot-media://image/v1/xxx 或者公网地址</param>
+    /// <returns>拼不出消息返回 null</returns>
+    public static SendGroupMessageObj? WithInlineImage(BaseMessage message, string url)
+    {
+        var keyboard = FindKeyboard(message);
+
+        if (keyboard is null || string.IsNullOrEmpty(url))
+        {
+            return null;
+        }
+
+        var content = FindMarkdown(message);
+        var image = $"![图片]({url})";
+
+        return new SendGroupMessageObj
+        {
+            MsgType = 2,
+            Markdown = new MessageMarkdownObj
+            {
+                Content = string.IsNullOrEmpty(content) ? image : image + "\n\n" + content
+            },
+            Keyboard = keyboard
+        };
+    }
+
+    /// <summary>
+    /// qq.send 里的 keyboard
+    /// </summary>
+    private static KeyboardObj? KeyboardOf(RawMessage raw)
+    {
+        try
+        {
+            return raw.Payload["keyboard"]?.Deserialize(QQJsonContext.Default.KeyboardObj);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// qq.send 里的 markdown 正文
+    /// </summary>
+    private static string? MarkdownOf(RawMessage raw)
+    {
+        try
+        {
+            return raw.Payload["markdown"]?["content"]?.GetValue<string>();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// 找内容里的引用消息 id
     /// </summary>
     public static string? FindReplyId(BaseMessage message)

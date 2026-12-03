@@ -790,6 +790,178 @@ public record QQFileUploadResObj
     public string? Message { get; set; }
 }
 
+/// <summary>
+/// 申请上传 Markdown 素材图片的请求
+/// </summary>
+public record QQMediaPrepareObj
+{
+    /// <summary>
+    /// 文件名，带扩展名，和 content_type 要对得上
+    /// </summary>
+    [JsonPropertyName("file_name")]
+    public string FileName { get; set; }
+    /// <summary>
+    /// 文件大小，字节
+    /// </summary>
+    [JsonPropertyName("file_size")]
+    public long FileSize { get; set; }
+    /// <summary>
+    /// 图片 MIME 类型
+    /// </summary>
+    [JsonPropertyName("content_type")]
+    public string ContentType { get; set; }
+    /// <summary>
+    /// 文件内容 MD5，32 位十六进制
+    /// </summary>
+    [JsonPropertyName("md5")]
+    public string Md5 { get; set; }
+    /// <summary>
+    /// 文件内容 SHA1，40 位十六进制
+    /// </summary>
+    [JsonPropertyName("sha1")]
+    public string Sha1 { get; set; }
+}
+
+/// <summary>
+/// 申请上传 Markdown 素材图片的结果
+/// </summary>
+public record QQMediaPrepareResObj
+{
+    /// <summary>
+    /// 上传任务 id，4 小时内有效
+    /// </summary>
+    [JsonPropertyName("upload_id")]
+    public string? UploadId { get; set; }
+    /// <summary>
+    /// 预签名地址，PUT 二进制上去
+    /// </summary>
+    [JsonPropertyName("presigned_url")]
+    public string? PresignedUrl { get; set; }
+    /// <summary>
+    /// 预签名地址有效期，秒
+    /// </summary>
+    [JsonPropertyName("expires_in")]
+    public uint ExpiresIn { get; set; }
+    /// <summary>
+    /// 错误码
+    /// </summary>
+    [JsonPropertyName("code")]
+    public long? Code { get; set; }
+    /// <summary>
+    /// 错误信息
+    /// </summary>
+    [JsonPropertyName("message")]
+    public string? Message { get; set; }
+}
+
+/// <summary>
+/// 完成 Markdown 素材图片上传的请求
+/// </summary>
+public record QQMediaCompleteObj
+{
+    /// <summary>
+    /// 申请上传时拿到的任务 id
+    /// </summary>
+    [JsonPropertyName("upload_id")]
+    public string UploadId { get; set; }
+    /// <summary>
+    /// 上传返回的 ETag，也就是文件 MD5
+    /// </summary>
+    [JsonPropertyName("md5")]
+    public string Md5 { get; set; }
+}
+
+/// <summary>
+/// 素材库里的一张图
+/// </summary>
+public record QQMediaImageObj
+{
+    /// <summary>
+    /// 图片 id，删除时用
+    /// </summary>
+    [JsonPropertyName("image_id")]
+    public string? ImageId { get; set; }
+    /// <summary>
+    /// Markdown 引用链接
+    /// </summary>
+    [JsonPropertyName("url")]
+    public string? Url { get; set; }
+    /// <summary>
+    /// 上传时的文件名
+    /// </summary>
+    [JsonPropertyName("file_name")]
+    public string? FileName { get; set; }
+    /// <summary>
+    /// 上传时间（Unix 秒）
+    /// </summary>
+    [JsonPropertyName("created_at")]
+    public long CreatedAt { get; set; }
+    /// <summary>
+    /// 过期时间（Unix 秒）
+    /// </summary>
+    [JsonPropertyName("expires_at")]
+    public long ExpiresAt { get; set; }
+}
+
+/// <summary>
+/// 素材图片列表
+/// </summary>
+public record QQMediaListObj
+{
+    /// <summary>
+    /// 本页图片
+    /// </summary>
+    [JsonPropertyName("images")]
+    public List<QQMediaImageObj>? Images { get; set; }
+    /// <summary>
+    /// 下一页游标，空表示末页
+    /// </summary>
+    [JsonPropertyName("next_cursor")]
+    public string? NextCursor { get; set; }
+    /// <summary>
+    /// 当前有效图片总数
+    /// </summary>
+    [JsonPropertyName("total")]
+    public long Total { get; set; }
+}
+
+/// <summary>
+/// 完成 Markdown 素材图片上传的结果
+/// </summary>
+public record QQMediaCompleteResObj
+{
+    /// <summary>
+    /// 图片 id，删除时用
+    /// </summary>
+    [JsonPropertyName("image_id")]
+    public string? ImageId { get; set; }
+    /// <summary>
+    /// Markdown 引用链接，qqbot-media://image/v1/xxx
+    /// </summary>
+    [JsonPropertyName("url")]
+    public string? Url { get; set; }
+    /// <summary>
+    /// 滑动有效期，秒
+    /// </summary>
+    [JsonPropertyName("ttl")]
+    public uint Ttl { get; set; }
+    /// <summary>
+    /// 临时预览地址
+    /// </summary>
+    [JsonPropertyName("preview_url")]
+    public string? PreviewUrl { get; set; }
+    /// <summary>
+    /// 错误码
+    /// </summary>
+    [JsonPropertyName("code")]
+    public long? Code { get; set; }
+    /// <summary>
+    /// 错误信息
+    /// </summary>
+    [JsonPropertyName("message")]
+    public string? Message { get; set; }
+}
+
 public record MessageReferenceObj
 {
     /// <summary>
@@ -1945,6 +2117,13 @@ public record AudioControlObj
 [JsonSerializable(typeof(QQGroupMessageObj))]
 [JsonSerializable(typeof(QQFileUploadObj))]
 [JsonSerializable(typeof(QQFileUploadResObj))]
+[JsonSerializable(typeof(QQMediaPrepareObj))]
+[JsonSerializable(typeof(QQMediaPrepareResObj))]
+[JsonSerializable(typeof(QQMediaCompleteObj))]
+[JsonSerializable(typeof(QQMediaCompleteResObj))]
+[JsonSerializable(typeof(QQMediaImageObj))]
+[JsonSerializable(typeof(QQMediaListObj))]
+[JsonSerializable(typeof(KeyboardObj))]
 [JsonSerializable(typeof(QQC2CMessageObj))]
 [JsonSerializable(typeof(QQGroupEventObj))]
 [JsonSerializable(typeof(QQFriendEventObj))]

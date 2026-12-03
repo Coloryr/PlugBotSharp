@@ -89,17 +89,7 @@ public static class McmodFormatter
     /// <returns>帮助文本</returns>
     public static string Help(McmodConfig config)
     {
-        var head = config.Heads.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item))?.Trim() ?? "/mcmod";
-        var version = string.IsNullOrWhiteSpace(config.GameVersion) ? "任意" : config.GameVersion;
-        var packs = config.IncludeModPacks ? "含整合包" : "不含整合包";
-
-        return $"""
-            用法：{head} <关键词> [页码]
-            例：{head} jei
-            例：{head} 机械动力 2
-            当前筛选：版本 {version} · 加载器 {config.LoaderText} · {packs}
-            结果来自 MC百科（mcmod.cn），每条会给出条目链接
-            """;
+        return config.ResolveHelp();
     }
 
     /// <summary>

@@ -530,6 +530,46 @@ public class QaPluginTests : ComponentTestBase
     }
 
     [Fact]
+    public void Matrix_without_content_still_sends_the_keyboard_with_a_caption()
+    {
+        var plugin = CreatePlugin(matrices:
+        [
+            new QaMatrix
+            {
+                Command = "/qa",
+                Content = "",
+                Rows = [[new QaMatrixButton { Label = "开服", Command = "/开服" }]]
+            }
+        ]);
+
+        var payload = ToQQ(Assert.Single(Send(plugin, "/qa")));
+
+        // QQ 的 markdown 不能是空的，正文空就顶一句提示，键盘照发
+        Assert.Equal("请选择", payload.Markdown!.Content);
+        Assert.NotNull(payload.Keyboard);
+        Assert.Equal("开服", payload.Keyboard!.Content!.Rows[0].Buttons[0].RenderData.Label);
+    }
+
+    [Fact]
+    public void Matrix_without_content_or_keyboard_lists_the_buttons()
+    {
+        var plugin = CreatePlugin(map => SetBool(map, "MenuKeyboard", false), matrices:
+        [
+            new QaMatrix
+            {
+                Command = "/qa",
+                Content = "",
+                Rows = [[new QaMatrixButton { Label = "开服", Command = "/开服" }]]
+            }
+        ]);
+
+        var text = Assert.IsType<TextMessage>(Assert.Single(Send(plugin, "/qa"))).Text;
+
+        Assert.Contains("按钮：", text);
+        Assert.Contains("· 开服 → /开服", text);
+    }
+
+    [Fact]
     public void Matrix_without_keyboard_only_sends_content()
     {
         var plugin = CreatePlugin(map => SetBool(map, "MenuKeyboard", false), matrices: Matrix("/qa", "选一个", 2));
@@ -665,7 +705,9 @@ public class QaPluginTests : ComponentTestBase
         });
 
         Assert.True(result.Ok);
-        Assert.Contains("已忽略 2", result.Message);
+        Assert.Contains("已跳过 2 条", result.Message);
+        Assert.Contains("没有填命令", result.Message);
+        Assert.Contains("「/空」没有填内容", result.Message);
 
         var items = Assert.IsType<JsonObject>(result.Data)["items"]!.AsArray();
 
@@ -745,6 +787,126 @@ public class QaPluginTests : ComponentTestBase
         Assert.Single(rows[1]!.AsArray());
         Assert.Equal(3, rows[2]!.AsArray().Count);
         Assert.True(File.Exists(plugin.MatricesFile));
+    }
+
+    [Fact]
+    public void Two_matrices_with_different_commands_are_both_kept()
+    {
+        var plugin = CreatePlugin();
+
+        var saved = Invoke(plugin, "keyboards", new JsonObject
+        {
+            ["action"] = "save",
+            ["items"] = new JsonArray
+            {
+                MatrixJson("help", "第一个矩阵", 1),
+                MatrixJson("help2", "第二个矩阵", 1)
+            }
+        });
+
+        Assert.True(saved.Ok);
+        Assert.Equal("", saved.Message);
+
+        var items = Assert.IsType<JsonObject>(saved.Data)["items"]!.AsArray();
+
+        Assert.Equal(2, items.Count);
+        Assert.Equal("help", items[0]!["command"]!.GetValue<string>());
+        Assert.Equal("help2", items[1]!["command"]!.GetValue<string>());
+        Assert.Equal(2, plugin.Matrices.Count);
+        Assert.Equal("help2", plugin.Matrices[1].Command);
+    }
+
+    [Fact]
+    public void Matrix_without_buttons_says_which_one_and_why()
+    {
+        var plugin = CreatePlugin();
+
+        var result = Invoke(plugin, "keyboards", new JsonObject
+        {
+            ["action"] = "save",
+            ["items"] = new JsonArray { MatrixJson("help2", "只有命令和内容", 0) }
+        });
+
+        Assert.True(result.Ok);
+        Assert.Contains("已跳过 1 条", result.Message);
+        Assert.Contains("「help2」还没有按钮", result.Message);
+
+        // 没通过校验的一条不会写进去，也不该被说成「重复」
+        Assert.DoesNotContain("重复", result.Message);
+        Assert.Empty(plugin.Matrices);
+    }
+
+    [Fact]
+    public void Matrix_without_content_is_saved_for_text_kind()
+    {
+        var plugin = CreatePlugin();
+
+        var result = Invoke(plugin, "keyboards", new JsonObject
+        {
+            ["action"] = "save",
+            ["items"] = new JsonArray { MatrixJson("help2", "", 2) }
+        });
+
+        Assert.True(result.Ok);
+        Assert.Equal("", result.Message);
+        Assert.Equal("", Assert.Single(plugin.Matrices).Content);
+    }
+
+    [Fact]
+    public void Image_matrix_without_a_url_says_which_one_and_why()
+    {
+        var plugin = CreatePlugin();
+
+        var result = Invoke(plugin, "keyboards", new JsonObject
+        {
+            ["action"] = "save",
+            ["items"] = new JsonArray { MatrixJson("help2", "", 1, "image") }
+        });
+
+        Assert.True(result.Ok);
+        Assert.Contains("「help2」选了图片，但没有填图片地址", result.Message);
+        Assert.Empty(plugin.Matrices);
+    }
+
+    [Fact]
+    public void Incomplete_matrix_does_not_block_a_later_valid_one()
+    {
+        var plugin = CreatePlugin();
+
+        var result = Invoke(plugin, "keyboards", new JsonObject
+        {
+            ["action"] = "save",
+            ["items"] = new JsonArray
+            {
+                MatrixJson("help", "", 0),
+                MatrixJson("help", "补全之后的内容", 1)
+            }
+        });
+
+        Assert.True(result.Ok);
+        Assert.Contains("「help」还没有按钮", result.Message);
+        Assert.Equal("补全之后的内容", Assert.Single(plugin.Matrices).Content);
+    }
+
+    [Fact]
+    public void Duplicate_matrix_command_is_reported_as_duplicate()
+    {
+        var plugin = CreatePlugin();
+
+        var result = Invoke(plugin, "keyboards", new JsonObject
+        {
+            ["action"] = "save",
+            ["items"] = new JsonArray
+            {
+                MatrixJson("help", "第一个", 1),
+                MatrixJson("help", "和第一个重名", 1)
+            }
+        });
+
+        Assert.True(result.Ok);
+        Assert.Contains("已跳过 1 条", result.Message);
+        Assert.Contains("命令和前面重复", result.Message);
+        Assert.Single(plugin.Matrices);
     }
 
     [Fact]
@@ -846,6 +1008,34 @@ public class QaPluginTests : ComponentTestBase
         }
 
         return plugin;
+    }
+
+    /// <summary>
+    /// 拼一个面板提交用的矩阵，buttonCount 是每行放几个（0 表示没有按钮）
+    /// </summary>
+    private static JsonObject MatrixJson(string command, string content, int buttonCount, string kind = "text")
+    {
+        var rows = new JsonArray();
+
+        if (buttonCount > 0)
+        {
+            var row = new JsonArray();
+
+            for (var i = 1; i <= buttonCount; i++)
+            {
+                row.Add(new JsonObject { ["label"] = $"按钮{i}", ["command"] = $"/{i}" });
+            }
+
+            rows.Add(row);
+        }
+
+        return new JsonObject
+        {
+            ["command"] = command,
+            ["kind"] = kind,
+            ["content"] = content,
+            ["rows"] = rows
+        };
     }
 
     /// <summary>

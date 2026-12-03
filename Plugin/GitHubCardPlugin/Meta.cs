@@ -7,15 +7,20 @@ public static class Meta
         Name = "GitHubCard",
         Id = "githubcard",
         Version = "1.0.0",
-        Description = "把 GitHub 仓库渲染成图片：用 WebView2 跑 HTML，发仓库卡片图",
+        Description = "GitHub 仓库 / 用户卡片：WebView2 渲染仓库、用户和 README，qqproxy 可带网址按钮",
         Type = ComponentType.Plugin,
         Dlls =
         [
-            "GitHubCardPlugin.dll",
-            "Microsoft.Web.WebView2.Core.dll"
+            "GitHubCardPlugin.dll"
         ],
         Deps =
         [
+            new DepInfoObj
+            {
+                Type = DepType.Component,
+                Id = "qqlib",
+                Version = ">=1.0.0"
+            },
             new DepInfoObj
             {
                 Type = DepType.Nuget,

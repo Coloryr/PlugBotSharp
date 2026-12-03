@@ -2,12 +2,14 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using GitHubCardPlugin;
 using PlugBotSharp.Api.Configs;
 using PlugBotSharp.Api.Messages;
 using PlugBotSharp.Core;
 using PlugBotSharp.Core.Components;
 using PlugBotSharp.Core.Http;
+using PlugBotSharp.QQLib;
 
 namespace PlugBotSharp.Tests;
 
@@ -44,6 +46,29 @@ public class GitHubCardPluginTests : ComponentTestBase
           "updated_at": "2024-01-01T00:00:00Z",
           "pushed_at": "2024-01-02T00:00:00Z",
           "size": 1024
+        }
+        """;
+
+    private const string UserJson = """
+        {
+          "login": "octocat",
+          "id": 583231,
+          "name": "The Octocat",
+          "avatar_url": "https://avatars.githubusercontent.com/u/583231?v=4",
+          "html_url": "https://github.com/octocat",
+          "bio": "GitHub mascot",
+          "company": "@github",
+          "blog": "https://github.blog",
+          "location": "San Francisco",
+          "twitter_username": "octocat",
+          "type": "User",
+          "followers": 1234,
+          "following": 56,
+          "public_repos": 78,
+          "public_gists": 9,
+          "created_at": "2011-01-25T00:00:00Z",
+          "updated_at": "2024-01-01T00:00:00Z",
+          "hireable": true
         }
         """;
 
@@ -100,15 +125,26 @@ public class GitHubCardPluginTests : ComponentTestBase
     }
 
     [Theory]
-    [InlineData("/gh dark octocat/Hello-World", "dark")]
+    [InlineData("/gh octocat/Hello-World dark", "dark")]
     [InlineData("/gh octocat/Hello-World light", "light")]
-    [InlineData("/gh readme dark octocat/Hello-World", "dark")]
+    [InlineData("/gh readme octocat/Hello-World dark", "dark")]
     [InlineData("/gh octocat/Hello-World readme light", "light")]
+    [InlineData("/gh readme dark", "dark")]
     public void Theme_token_is_parsed(string text, string theme)
     {
         var command = GitHubCardCommandParser.Parse(text, GitHubCardConfig.DefaultHeads());
 
         Assert.Equal(theme, command.Theme);
+    }
+
+    [Fact]
+    public void Theme_before_the_target_says_to_put_it_last()
+    {
+        var command = GitHubCardCommandParser.Parse("/gh dark octocat/Hello-World",
+            GitHubCardConfig.DefaultHeads());
+
+        Assert.Equal(GitHubCardCommandKind.Invalid, command.Kind);
+        Assert.Contains("最后面", command.Message);
     }
 
     [Fact]
@@ -123,6 +159,7 @@ public class GitHubCardPluginTests : ComponentTestBase
 
     [Theory]
     [InlineData("/gh dark")]
+    [InlineData("/gh dark octocat/Hello-World")]
     [InlineData("/gh dark light octocat/Hello-World")]
     [InlineData("/gh readme dark light")]
     public void Bad_theme_usage_is_rejected(string text)
@@ -130,6 +167,34 @@ public class GitHubCardPluginTests : ComponentTestBase
         var command = GitHubCardCommandParser.Parse(text, GitHubCardConfig.DefaultHeads());
 
         Assert.Equal(GitHubCardCommandKind.Invalid, command.Kind);
+    }
+
+    [Theory]
+    [InlineData("/gh user octocat", "octocat", null)]
+    [InlineData("/gh octocat", "octocat", null)]
+    [InlineData("/gh @octocat", "octocat", null)]
+    [InlineData("/gh user octocat light", "octocat", "light")]
+    [InlineData("/gh user octocat dark", "octocat", "dark")]
+    [InlineData("/gh octocat dark", "octocat", "dark")]
+    public void User_command_is_parsed(string text, string login, string? theme)
+    {
+        var command = GitHubCardCommandParser.Parse(text, GitHubCardConfig.DefaultHeads());
+
+        Assert.Equal(GitHubCardCommandKind.User, command.Kind);
+        Assert.Equal(login, command.User!.Login);
+        Assert.Equal(theme, command.Theme);
+    }
+
+    [Theory]
+    [InlineData("/gh user")]
+    [InlineData("/gh user octocat extra")]
+    [InlineData("/gh user octo/cat")]
+    [InlineData("/gh @")]
+    [InlineData("/gh user octo_cat")]
+    public void Bad_user_commands_are_rejected(string text)
+    {
+        Assert.NotEqual(GitHubCardCommandKind.User,
+            GitHubCardCommandParser.Parse(text, GitHubCardConfig.DefaultHeads()).Kind);
     }
 
     [Fact]
@@ -143,9 +208,8 @@ public class GitHubCardPluginTests : ComponentTestBase
 
     [Theory]
     [InlineData("/gh")]
-    [InlineData("/gh help")]
-    [InlineData("/gh 帮助")]
-    public void Empty_or_help_shows_usage(string text)
+    [InlineData("/gh   ")]
+    public void Empty_command_shows_usage(string text)
     {
         Assert.Equal(GitHubCardCommandKind.Help,
             GitHubCardCommandParser.Parse(text, GitHubCardConfig.DefaultHeads()).Kind);
@@ -285,6 +349,55 @@ public class GitHubCardPluginTests : ComponentTestBase
     }
 
     [Fact]
+    public async Task Client_reads_a_user()
+    {
+        var handler = new StubHandler(_ => Json(UserJson));
+        using var client = new GitHubRepoClient(handler);
+
+        var info = await client.GetUserAsync("token123", new GitHubUserRef("octocat"), false, 5000);
+
+        Assert.Equal("octocat", info.Login);
+        Assert.Equal("The Octocat", info.Name);
+        Assert.Equal("GitHub mascot", info.Bio);
+        Assert.Equal("@github", info.Company);
+        Assert.Equal("San Francisco", info.Location);
+        Assert.Equal("octocat", info.Twitter);
+        Assert.Equal("User", info.Type);
+        Assert.Equal(1234, info.Followers);
+        Assert.Equal(78, info.PublicRepos);
+        Assert.Equal("https://github.com/octocat", info.HtmlUrl);
+        Assert.Equal("https://api.github.com/users/octocat", handler.LastUri!.ToString());
+        Assert.Equal("Bearer token123", handler.LastAuthorization);
+    }
+
+    [Fact]
+    public async Task Client_maps_a_missing_user_to_a_readable_error()
+    {
+        using var client = new GitHubRepoClient(
+            new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+
+        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetUserAsync(
+            "", new GitHubUserRef("nobody"), false, 5000));
+
+        Assert.Contains("用户不存在", error.Message);
+    }
+
+    [Fact]
+    public void Html_renders_a_user_card()
+    {
+        var html = GitHubCardHtml.BuildUser(SampleUser(), new GitHubCardConfig(), "light");
+
+        Assert.Contains("The Octocat", html);
+        Assert.Contains("@octocat", html);
+        Assert.Contains("GitHub mascot", html);
+        Assert.Contains("1.2k", html);
+        Assert.Contains("@github", html);
+        Assert.Contains("San Francisco", html);
+        Assert.Contains("https://github.com/octocat", html);
+        Assert.Contains("--bg:#f6f8fa", html);
+    }
+
+    [Fact]
     public void Html_escapes_description_and_contains_links()
     {
         var info = SampleInfo() with { Description = "<script>alert(1)</script>" };
@@ -373,6 +486,59 @@ public class GitHubCardPluginTests : ComponentTestBase
         var empty = GitHubCardHtml.BuildReadme(SampleInfo(), new GitHubCardConfig());
 
         Assert.Contains("没有 README", empty);
+    }
+
+    [Fact]
+    public void Fields_default_to_all()
+    {
+        var config = new GitHubCardConfig();
+
+        config.Normalize();
+
+        Assert.Equal(GitHubCardFields.Repo.Count, config.RepoFields.Count);
+        Assert.Equal(GitHubCardFields.User.Count, config.UserFields.Count);
+        Assert.True(config.ShowRepoField("stars"));
+        Assert.True(config.ShowUserField("followers"));
+    }
+
+    [Fact]
+    public void Fields_are_cleaned()
+    {
+        var config = new GitHubCardConfig
+        {
+            RepoFields = ["stars", "unknown", "stars", " "],
+            UserFields = []
+        };
+
+        config.Normalize();
+
+        Assert.Equal(["stars"], config.RepoFields);
+        Assert.Empty(config.UserFields);
+    }
+
+    [Fact]
+    public void Html_repo_fields_can_be_hidden()
+    {
+        var config = new GitHubCardConfig { RepoFields = ["description"] };
+        var html = GitHubCardHtml.Build(SampleInfo(), config, DateTimeOffset.UtcNow);
+
+        Assert.Contains("My first repository", html);
+        Assert.DoesNotContain("Stars", html);
+        Assert.DoesNotContain("1.2k", html);
+        Assert.DoesNotContain("默认分支", html);
+        Assert.DoesNotContain("https://github.com/octocat/Hello-World", html);
+    }
+
+    [Fact]
+    public void Html_user_fields_can_be_hidden()
+    {
+        var config = new GitHubCardConfig { UserFields = ["bio"] };
+        var html = GitHubCardHtml.BuildUser(SampleUser(), config);
+
+        Assert.Contains("GitHub mascot", html);
+        Assert.DoesNotContain("Followers", html);
+        Assert.DoesNotContain("@github", html);
+        Assert.DoesNotContain("https://github.com/octocat", html);
     }
 
     [Fact]
@@ -477,11 +643,11 @@ public class GitHubCardPluginTests : ComponentTestBase
 
         try
         {
-            await SendAsync(plugin, "/gh light octocat/Hello-World");
+            await SendAsync(plugin, "/gh octocat/Hello-World light");
 
             Assert.Contains("--bg:#f6f8fa", renderer.LastHtml);
 
-            await SendAsync(plugin, "/gh dark octocat/Hello-World");
+            await SendAsync(plugin, "/gh octocat/Hello-World dark");
 
             Assert.Contains("--bg:#0d1117", renderer.LastHtml);
             Assert.Equal(2, client.Calls);
@@ -508,7 +674,7 @@ public class GitHubCardPluginTests : ComponentTestBase
 
         try
         {
-            await SendAsync(plugin, "/gh readme light octocat/Hello-World");
+            await SendAsync(plugin, "/gh readme octocat/Hello-World light");
 
             Assert.Contains("--bg:#f6f8fa", renderer.LastHtml);
         }
@@ -561,6 +727,222 @@ public class GitHubCardPluginTests : ComponentTestBase
                 await SendAsync(plugin, "/gh readme octocat/Hello-World"))).Text;
 
             Assert.Contains("没有 README", text);
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
+    public async Task Plugin_replies_with_a_user_image()
+    {
+        var client = new FakeClient();
+        var renderer = new FakeRenderer();
+        var plugin = CreatePlugin(client, renderer);
+
+        try
+        {
+            var image = Assert.IsType<ImageFileMessage>(Assert.Single(
+                await SendAsync(plugin, "/gh octocat")));
+
+            Assert.True(File.Exists(image.File));
+            Assert.Contains("user-", Path.GetFileName(image.File));
+            Assert.Contains("The Octocat", renderer.LastHtml);
+            Assert.Equal(1, client.UserCalls);
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
+    public async Task Plugin_user_cache_and_theme()
+    {
+        var client = new FakeClient();
+        var renderer = new FakeRenderer();
+        var plugin = CreatePlugin(client, renderer);
+
+        try
+        {
+            var first = Assert.IsType<ImageFileMessage>(Assert.Single(
+                await SendAsync(plugin, "/gh octocat light")));
+
+            Assert.Contains("--bg:#f6f8fa", renderer.LastHtml);
+
+            var second = Assert.IsType<ImageFileMessage>(Assert.Single(
+                await SendAsync(plugin, "/gh octocat light", sender: "other")));
+
+            Assert.Equal(first.File, second.File);
+            Assert.Equal(1, client.UserCalls);
+
+            await SendAsync(plugin, "/gh octocat dark");
+
+            Assert.Contains("--bg:#0d1117", renderer.LastHtml);
+            Assert.Equal(2, client.UserCalls);
+            Assert.Equal(2, renderer.Calls);
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
+    public async Task Plugin_reports_user_errors()
+    {
+        var client = new FakeClient { UserError = new GitHubApiException("用户不存在，或者没有访问权限") };
+        var plugin = CreatePlugin(client, new FakeRenderer());
+
+        try
+        {
+            var text = Assert.IsType<TextMessage>(Assert.Single(
+                await SendAsync(plugin, "/gh user nobody"))).Text;
+
+            Assert.Contains("获取用户失败", text);
+            Assert.Contains("用户不存在", text);
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
+    public async Task Plugin_qqproxy_sends_image_and_repo_button()
+    {
+        var plugin = CreatePlugin(new FakeClient(), new FakeRenderer());
+
+        try
+        {
+            var replies = await SendAsync(plugin, "/gh octocat/Hello-World", proxyId: "qqproxy");
+
+            var list = Assert.IsType<ListMessage>(Assert.Single(replies));
+
+            Assert.IsType<ImageFileMessage>(list.Messages[0]);
+
+            var qq = ToQQ(list.Messages[1]);
+            var button = qq.Keyboard!.Content!.Rows[0].Buttons[0];
+
+            Assert.Equal(2, qq.MsgType);
+            Assert.Equal(ActionType.JumpHttp, button.Action!.Type);
+            Assert.Equal("https://github.com/octocat/Hello-World", button.Action.Data);
+            Assert.Equal("打开仓库", button.RenderData!.Label);
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
+    public async Task Plugin_qqproxy_sends_readme_and_user_buttons()
+    {
+        var client = new FakeClient
+        {
+            Repo = SampleInfo() with
+            {
+                ReadmeHtml = "<div class=\"markdown-body\"><h1>README 标题</h1></div>"
+            }
+        };
+        var plugin = CreatePlugin(client, new FakeRenderer());
+
+        try
+        {
+            var readme = Assert.IsType<ListMessage>(Assert.Single(
+                await SendAsync(plugin, "/gh readme octocat/Hello-World", proxyId: "qqproxy")));
+            var readmeButton = ToQQ(readme.Messages[1]).Keyboard!.Content!.Rows[0].Buttons[0];
+
+            Assert.Equal("查看 README", readmeButton.RenderData!.Label);
+            Assert.Equal("https://github.com/octocat/Hello-World#readme", readmeButton.Action!.Data);
+
+            var user = Assert.IsType<ListMessage>(Assert.Single(
+                await SendAsync(plugin, "/gh octocat", proxyId: "qqproxy")));
+            var userButton = ToQQ(user.Messages[1]).Keyboard!.Content!.Rows[0].Buttons[0];
+
+            Assert.Equal("打开主页", userButton.RenderData!.Label);
+            Assert.Equal("https://github.com/octocat", userButton.Action!.Data);
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
+    public async Task Plugin_qq_button_can_be_disabled()
+    {
+        var plugin = CreatePlugin(new FakeClient(), new FakeRenderer(),
+            map => ((ConfigBoolMap)map["QQUrlButton"]).Value = false);
+
+        try
+        {
+            var replies = await SendAsync(plugin, "/gh octocat/Hello-World", proxyId: "qqproxy");
+
+            Assert.IsType<ImageFileMessage>(Assert.Single(replies));
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
+    public async Task Plugin_other_proxies_get_image_only()
+    {
+        var plugin = CreatePlugin(new FakeClient(), new FakeRenderer());
+
+        try
+        {
+            var replies = await SendAsync(plugin, "/gh octocat/Hello-World", proxyId: "onebot");
+
+            Assert.IsType<ImageFileMessage>(Assert.Single(replies));
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
+    public async Task Plugin_sends_progress_before_the_image()
+    {
+        var renderer = new FakeRenderer();
+        var plugin = CreatePlugin(new FakeClient(), renderer,
+            map => ((ConfigBoolMap)map["ShowProgress"]).Value = true);
+
+        try
+        {
+            var replies = await SendAsync(plugin, "/gh octocat/Hello-World");
+
+            Assert.Equal(2, replies.Count);
+            Assert.Contains("正在查询中", Assert.IsType<TextMessage>(replies[0]).Text);
+            Assert.IsType<ImageFileMessage>(replies[1]);
+
+            var cached = await SendAsync(plugin, "/gh octocat/Hello-World", sender: "other");
+
+            Assert.IsType<ImageFileMessage>(Assert.Single(cached));
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
+    public async Task Plugin_sends_progress_for_user_queries()
+    {
+        var plugin = CreatePlugin(new FakeClient(), new FakeRenderer(),
+            map => ((ConfigBoolMap)map["ShowProgress"]).Value = true);
+
+        try
+        {
+            var replies = await SendAsync(plugin, "/gh octocat");
+
+            Assert.Equal(2, replies.Count);
+            Assert.Contains("正在查询中", Assert.IsType<TextMessage>(replies[0]).Text);
+            Assert.IsType<ImageFileMessage>(replies[1]);
         }
         finally
         {
@@ -640,7 +1022,7 @@ public class GitHubCardPluginTests : ComponentTestBase
         try
         {
             Assert.Contains("用法", Assert.IsType<TextMessage>(Assert.Single(await SendAsync(plugin, "/gh"))).Text);
-            Assert.Contains("不合法", Assert.IsType<TextMessage>(Assert.Single(await SendAsync(plugin, "/gh nope"))).Text);
+            Assert.Contains("不合法", Assert.IsType<TextMessage>(Assert.Single(await SendAsync(plugin, "/gh user bad/name"))).Text);
             Assert.Equal(0, client.Calls);
         }
         finally
@@ -688,6 +1070,90 @@ public class GitHubCardPluginTests : ComponentTestBase
     }
 
     [Fact]
+    public async Task Fields_panel_loads_saves_and_previews()
+    {
+        var renderer = new FakeRenderer();
+        var plugin = CreatePlugin(new FakeClient(), renderer);
+
+        try
+        {
+            var views = plugin.GetPanelView();
+
+            Assert.Single(views);
+            Assert.Equal("渲染内容", views[0].Title);
+
+            var load = await plugin.InvokePanelAction("fields", new JsonObject { ["action"] = "load" });
+
+            Assert.True(load.Ok);
+
+            var data = Assert.IsType<JsonObject>(load.Data);
+
+            Assert.True(Assert.IsType<JsonArray>(data["repo"]).Count > 0);
+            Assert.True(Assert.IsType<JsonArray>(data["user"]).Count > 0);
+
+            var save = await plugin.InvokePanelAction("fields", new JsonObject
+            {
+                ["action"] = "save",
+                ["repo"] = new JsonArray(JsonValue.Create("stars")),
+                ["user"] = new JsonArray(JsonValue.Create("followers"))
+            });
+
+            Assert.True(save.Ok);
+            Assert.True(plugin.Config.ShowRepoField("stars"));
+            Assert.False(plugin.Config.ShowRepoField("description"));
+            Assert.True(plugin.Config.ShowUserField("followers"));
+            Assert.False(plugin.Config.ShowUserField("bio"));
+
+            var preview = await plugin.InvokePanelAction("fields", new JsonObject
+            {
+                ["action"] = "preview",
+                ["repo"] = new JsonArray(JsonValue.Create("stars")),
+                ["user"] = new JsonArray(JsonValue.Create("followers"))
+            });
+
+            Assert.True(preview.Ok);
+
+            var previewData = Assert.IsType<JsonObject>(preview.Data);
+
+            Assert.StartsWith("data:image/png;base64,",
+                previewData["repo"]!.GetValue<string>());
+            Assert.StartsWith("data:image/png;base64,",
+                previewData["user"]!.GetValue<string>());
+            Assert.Equal(2, renderer.Calls);
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
+    public async Task Plugin_renders_only_selected_fields()
+    {
+        var renderer = new FakeRenderer();
+        var plugin = CreatePlugin(new FakeClient(), renderer);
+
+        try
+        {
+            Assert.True(plugin.SaveFields(["stars"], ["followers"]).Ok);
+
+            await SendAsync(plugin, "/gh octocat/Hello-World");
+
+            Assert.Contains("Stars", renderer.LastHtml);
+            Assert.DoesNotContain("My first repository", renderer.LastHtml);
+
+            await SendAsync(plugin, "/gh octocat");
+
+            Assert.Contains("Followers", renderer.LastHtml);
+            Assert.DoesNotContain("GitHub mascot", renderer.LastHtml);
+        }
+        finally
+        {
+            plugin.Unload();
+        }
+    }
+
+    [Fact]
     public void Config_is_persisted()
     {
         var directory = Path.Combine(Root, "githubcard-" + Guid.NewGuid().ToString("N"));
@@ -699,6 +1165,7 @@ public class GitHubCardPluginTests : ComponentTestBase
 
         ((ConfigIntMap)map["Width"]).Value = 1100;
         ((ConfigEnumMap)map["Theme"]).Value = "light";
+        ((ConfigStringMap)map["Help"]).Value = "自定义帮助";
         first.UpdateMap(map);
 
         var second = new GitHubCardPlugin.PluginMain();
@@ -707,6 +1174,72 @@ public class GitHubCardPluginTests : ComponentTestBase
 
         Assert.Equal(1100, second.Config.Width);
         Assert.Equal("light", second.Config.Theme);
+        Assert.Equal("自定义帮助", second.Config.Help);
+    }
+
+    [Fact]
+    public void Help_text_is_editable()
+    {
+        var config = new GitHubCardConfig { Help = "自己的帮助，用 {head} 触发" };
+
+        Assert.Equal("自己的帮助，用 /gh 触发", config.ResolveHelp());
+    }
+
+    [Fact]
+    public void Default_help_fills_head_theme_and_width()
+    {
+        var config = new GitHubCardConfig { Theme = "light", Width = 1000 };
+
+        var text = config.ResolveHelp();
+
+        Assert.Contains("/gh <owner/repo> [dark|light]", text);
+        Assert.Contains("浅色", text);
+        Assert.Contains("宽度 1000px", text);
+    }
+
+    [Fact]
+    public void Help_config_is_multiline_and_blank_means_default()
+    {
+        var item = Assert.IsType<ConfigStringMap>(new GitHubCardConfig().ToConfigMap()["Help"]);
+
+        Assert.True(item.Multiline);
+        Assert.Contains("用法", item.Default);
+
+        var config = new GitHubCardConfig { Help = "  " };
+
+        config.Normalize();
+
+        Assert.Contains("用法", config.Help);
+        Assert.Contains("用法", config.ResolveHelp());
+    }
+
+    [Fact]
+    public void Custom_help_is_used_in_error_replies()
+    {
+        var command = GitHubCardCommandParser.Parse("/gh dark octocat/Hello-World",
+            GitHubCardConfig.DefaultHeads(), "自定义用法");
+
+        Assert.Equal(GitHubCardCommandKind.Invalid, command.Kind);
+        Assert.Contains("自定义用法", command.Message);
+    }
+
+    [Fact]
+    public async Task Plugin_replies_the_configured_help()
+    {
+        var plugin = CreatePlugin(new FakeClient(), new FakeRenderer());
+
+        try
+        {
+            plugin.Config.Help = "自定义帮助：{head}";
+
+            var reply = Assert.IsType<TextMessage>(Assert.Single(await SendAsync(plugin, "/gh")));
+
+            Assert.Equal("自定义帮助：/gh", reply.Text);
+        }
+        finally
+        {
+            plugin.Unload();
+        }
     }
 
     [Fact]
@@ -726,7 +1259,9 @@ public class GitHubCardPluginTests : ComponentTestBase
             Assert.True(states.ContainsKey("cache_hits"));
             Assert.True(states.ContainsKey("failures"));
             Assert.True(states.ContainsKey("last_repo"));
+            Assert.True(states.ContainsKey("last_user"));
             Assert.True(states.ContainsKey("repos"));
+            Assert.True(states.ContainsKey("users"));
         }
         finally
         {
@@ -747,6 +1282,7 @@ public class GitHubCardPluginTests : ComponentTestBase
         var map = plugin.ConfigMap();
 
         ((ConfigIntMap)map["CooldownSeconds"]).Value = 0;
+        ((ConfigBoolMap)map["ShowProgress"]).Value = false;
         configure?.Invoke(map);
         plugin.UpdateMap(map);
 
@@ -762,12 +1298,12 @@ public class GitHubCardPluginTests : ComponentTestBase
     /// 发一条消息，收下所有回复
     /// </summary>
     private static async Task<List<BaseMessage>> SendAsync(GitHubCardPlugin.PluginMain plugin, string text,
-        string sender = "tester", Guid? uuid = null)
+        string sender = "tester", Guid? uuid = null, string proxyId = "qq")
     {
         var replies = new List<BaseMessage>();
         var message = new ProxyMessage
         {
-            Id = "qq",
+            Id = proxyId,
             Uuid = uuid ?? Guid.NewGuid(),
             SenderType = MessageSenderType.Group,
             Sender = sender,
@@ -786,6 +1322,18 @@ public class GitHubCardPluginTests : ComponentTestBase
         }).WaitAsync(TimeSpan.FromSeconds(10));
 
         return replies;
+    }
+
+    /// <summary>
+    /// 按 QQ 代理的方式解开直通消息
+    /// </summary>
+    private static SendGroupMessageObj ToQQ(BaseMessage message)
+    {
+        var raw = Assert.IsType<RawMessage>(message);
+
+        Assert.Equal(QQMessage.SendName, raw.Name);
+
+        return raw.Payload.Deserialize(QQJsonContext.Default.SendGroupMessageObj)!;
     }
 
     /// <summary>
@@ -826,9 +1374,15 @@ public class GitHubCardPluginTests : ComponentTestBase
     {
         public int Calls { get; private set; }
 
+        public int UserCalls { get; private set; }
+
         public GitHubRepoInfo Repo { get; init; } = SampleInfo();
 
+        public GitHubUserInfo User { get; init; } = SampleUser();
+
         public Exception? Error { get; init; }
+
+        public Exception? UserError { get; init; }
 
         public bool LastIncludeReadme { get; private set; }
 
@@ -842,6 +1396,42 @@ public class GitHubCardPluginTests : ComponentTestBase
                 ? Task.FromResult(Repo)
                 : Task.FromException<GitHubRepoInfo>(Error);
         }
+
+        public Task<GitHubUserInfo> GetUserAsync(string accessToken, GitHubUserRef user, bool fetchAvatar,
+            int timeoutMs, CancellationToken cancellationToken = default)
+        {
+            UserCalls++;
+
+            return UserError is null
+                ? Task.FromResult(User)
+                : Task.FromException<GitHubUserInfo>(UserError);
+        }
+    }
+
+    /// <summary>
+    /// 造一个用户信息
+    /// </summary>
+    private static GitHubUserInfo SampleUser()
+    {
+        return new GitHubUserInfo(
+            "octocat",
+            "The Octocat",
+            "https://github.com/octocat",
+            "https://avatars.githubusercontent.com/u/583231?v=4",
+            "data:image/png;base64,AAAA",
+            "GitHub mascot",
+            "@github",
+            "https://github.blog",
+            "San Francisco",
+            "octocat",
+            "User",
+            1234,
+            56,
+            78,
+            9,
+            new DateTimeOffset(2011, 1, 25, 0, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero),
+            true);
     }
 
     /// <summary>

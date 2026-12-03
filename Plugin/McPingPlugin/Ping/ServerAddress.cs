@@ -24,7 +24,8 @@ public readonly record struct ServerAddress(string Host, int? Port)
     }
 
     /// <summary>
-    /// 解析 主机[:端口]，支持 [IPv6]:端口、不带端口的 IPv6
+    /// 解析 主机[:端口]，支持 [IPv6]:端口、不带端口的 IPv6。
+    /// 冒号写中文「：」也认，中文输入法打出来的全角数字也认
     /// </summary>
     /// <param name="input">用户输入的地址</param>
     /// <param name="address">解析结果</param>
@@ -38,7 +39,7 @@ public readonly record struct ServerAddress(string Host, int? Port)
             return false;
         }
 
-        var text = input.Trim();
+        var text = Normalize(input.Trim());
 
         // 允许贴 minecraft:// 这类前缀
         var scheme = text.IndexOf("://", StringComparison.Ordinal);
@@ -115,6 +116,40 @@ public readonly record struct ServerAddress(string Host, int? Port)
         address = new ServerAddress(host, port);
 
         return true;
+    }
+
+    /// <summary>
+    /// 把中文输入法的全角冒号、全角数字换成半角，地址里最常混进来的就是这两个
+    /// </summary>
+    /// <param name="text">用户输入</param>
+    /// <returns>换成半角后的文本</returns>
+    internal static string Normalize(string text)
+    {
+        if (text.Length == 0)
+        {
+            return text;
+        }
+
+        var chars = text.ToCharArray();
+        var changed = false;
+
+        for (var i = 0; i < chars.Length; i++)
+        {
+            var value = chars[i] switch
+            {
+                '\uFF1A' => ':',          // ：
+                >= '\uFF10' and <= '\uFF19' => (char)('0' + (chars[i] - '\uFF10')), // ０-９
+                _ => chars[i]
+            };
+
+            if (value != chars[i])
+            {
+                chars[i] = value;
+                changed = true;
+            }
+        }
+
+        return changed ? new string(chars) : text;
     }
 
     /// <summary>

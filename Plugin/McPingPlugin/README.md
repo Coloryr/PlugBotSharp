@@ -14,11 +14,12 @@ Minecraft 服务器状态查询插件，是 [McPing](https://github.com/Coloryr/
 | --- | --- |
 | `/mc` | 配了 `DefaultServer` 就查它，没配就回用法 |
 | `/mc <地址>` | 查 `<地址>`，端口默认 25565 |
-| `/mc <地址> <端口>` | 分开写端口也行 |
+| `/mc <地址> <端口>` | 分开写端口也行（地址结尾多写了「：」也不要紧） |
 | `/mc <地址>:<端口>` | 端口写在地址里 |
-| `/mc help` | 用法 |
+| `/mc` | 用法 |
 
 - 地址支持域名、IPv4、IPv6（`[::1]:25565`），也接受 `minecraft://` 前缀
+- 冒号写中文「：」也认，中文输入法的全角数字（`：２５５６５`）也认，解析前会换成半角
 - Java 版查不到会自动试基岩版的 19132（写了端口就先试那个端口）
 - 回复先发一条「正在获取」，查到之后发图片；开了 `TextOnly` 就发文本
 
@@ -51,6 +52,7 @@ dotnet build Plugin/McPingPlugin/McPingPlugin.csproj
 | --- | --- | --- |
 | `Head` | `/mc` | 命令头，消息以它开头才处理 |
 | `DefaultServer` | 空 | 只发命令头时查哪个服务器 |
+| `Help` | 内置用法 | 帮助信息：只发 `/mc` 或参数不对时回这段；默认已填好内置文案，支持 {prefix} {server} {default} |
 | `TimeoutMs` | `5000` | 单次连接超时（毫秒） |
 | `CooldownSeconds` | `10` | 同一个人查询的冷却，`0` 不限制 |
 | `CacheSeconds` | `0` | 同一个服务器的结果缓存，`0` 不缓存 |
@@ -90,7 +92,7 @@ dotnet build Plugin/McPingPlugin/McPingPlugin.csproj
 | `Robot.Url` / `Robot.Port` / `IsOnebot` | 不需要：消息收发是代理的事 |
 | `NoInput` | 不需要：插件没有控制台 |
 
-原来 `/mc` 只查默认服务器、`/mc IP 端口` 查指定服务器，现在这两种写法都还在；额外支持 `/mc 地址:端口` 和 `help`。
+原来 `/mc` 只查默认服务器、`/mc IP 端口` 查指定服务器，现在这两种写法都还在；额外支持 `/mc 地址:端口`。
 
 ## 目录
 

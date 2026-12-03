@@ -79,7 +79,7 @@ async function onMessage(event) {
     const value = Number(message.height)
 
     if (Number.isFinite(value)) {
-      height.value = Math.min(Math.max(value, 160), 2400)
+      height.value = Math.max(value, 160)
     }
 
     return

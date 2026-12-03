@@ -17,17 +17,19 @@ public static partial class QQApi
     /// <param name="message">通用消息</param>
     /// <param name="replyId">被动回复的消息 id，主动发送传 null</param>
     /// <param name="sequence">回复序号</param>
+    /// <param name="replyEventId">被动回复的事件 id，回复进群这类事件时填，和 replyId 二选一</param>
     public static Task<SendResult> Send(string token, string target, MessageScene scene,
-        BaseMessage message, string? replyId, int sequence)
+        BaseMessage message, string? replyId, int sequence, string? replyEventId = null)
     {
-        return SendItem(token, target, scene, message, replyId, sequence, QQMessage.FindReplyId(message));
+        return SendItem(token, target, scene, message, replyId, sequence, QQMessage.FindReplyId(message),
+            replyEventId);
     }
 
     /// <summary>
     /// 发一条消息，图片先上传再按file_info发
     /// </summary>
     private static async Task<SendResult> SendItem(string token, string target, MessageScene scene,
-        BaseMessage message, string? replyId, int sequence, string? quoted)
+        BaseMessage message, string? replyId, int sequence, string? quoted, string? replyEventId)
     {
         SendGroupMessageObj? obj;
 
@@ -51,7 +53,7 @@ public static partial class QQApi
         }
         else
         {
-            obj = QQMessage.From(message, replyId, null, sequence);
+            obj = QQMessage.From(message, replyId, replyEventId, sequence);
         }
 
         if (obj is null)
@@ -60,6 +62,8 @@ public static partial class QQApi
         }
 
         obj.MsgId = replyId;
+        // 回复事件时用 event_id，平台按它认被动回复
+        obj.EventId = replyEventId;
         obj.MsgSeq = sequence;
 
         if (!string.IsNullOrEmpty(quoted))
@@ -71,6 +75,7 @@ public static partial class QQApi
 
         return new SendResult(res, code);
     }
+
 
     /// <summary>
     /// 按群聊 / 单聊发出去，带出错误码

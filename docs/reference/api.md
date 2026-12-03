@@ -222,7 +222,7 @@ public void UpdateMap(Dictionary<string, ConfigMap> data)
 | `float` | `ConfigFloatMap` | 小数框，带 `Min` / `Max` |
 | `double` | `ConfigDoubleMap` | 双精度小数框，带 `Min` / `Max` |
 | `bool` | `ConfigBoolMap` | 开关 |
-| `string` | `ConfigStringMap` | 文本框，`Secret` 时是密码框，`MaxLength` 限长 |
+| `string` | `ConfigStringMap` | 文本框，`Multiline` 时是文本域，`Secret` 时是密码框，`MaxLength` 限长 |
 | `list` | `ConfigListMap` | 多行文本，一行一项，`MaxCount` 限项数 |
 | `kv` | `ConfigKvMap` | 键值对，可增删行 |
 | `enum` | `ConfigEnumMap` | 下拉框，选项来自 `Options` |

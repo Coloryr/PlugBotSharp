@@ -330,17 +330,23 @@ public class PluginMain : IBasePlugin, IPanelView
 
         if (matrix.Kind == QaContentKind.Text)
         {
+            // 正文可以不填，只发按钮；QQ 的 markdown 不能是空的，用一句提示顶上
             if (keyboard is not null)
             {
-                return [QaKeyboards.Payload(matrix.Content, keyboard)];
+                return [QaKeyboards.Payload(matrix.Content.Length > 0 ? matrix.Content : KeyboardCaption, keyboard)];
             }
 
             if (!_config.MenuKeyboard)
             {
-                return [new TextMessage(matrix.Content)];
+                // 关掉键盘就只回内容；内容为空时至少把按钮列出来，不能回一条空消息
+                return matrix.Content.Length > 0
+                    ? [new TextMessage(matrix.Content)]
+                    : [new TextMessage(QaKeyboards.ButtonList(matrix, CommandText))];
             }
 
-            return [new TextMessage(matrix.Content + "\n\n" + QaKeyboards.ButtonList(matrix, CommandText))];
+            var list = QaKeyboards.ButtonList(matrix, CommandText);
+
+            return [new TextMessage(matrix.Content.Length > 0 ? matrix.Content + "\n\n" + list : list)];
         }
 
         var image = BuildImage(matrix.Content);

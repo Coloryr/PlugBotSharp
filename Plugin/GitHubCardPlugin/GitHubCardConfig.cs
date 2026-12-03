@@ -33,6 +33,11 @@ public sealed class GitHubCardConfig
     public string Theme { get; set; } = "dark";
 
     /// <summary>
+    /// 帮助信息，默认是内置文案；支持 {head} / {theme} / {width}
+    /// </summary>
+    public string Help { get; set; } = GitHubCardCommandParser.DefaultHelp;
+
+    /// <summary>
     /// 是否显示仓库拥有者头像
     /// </summary>
     public bool ShowAvatar { get; set; } = true;
@@ -41,6 +46,26 @@ public sealed class GitHubCardConfig
     /// 是否显示 topics
     /// </summary>
     public bool ShowTopics { get; set; } = true;
+
+    /// <summary>
+    /// 仓库卡片上要显示的字段，见 GitHubCardFields.Repo
+    /// </summary>
+    public List<string> RepoFields { get; set; } = GitHubCardFields.DefaultRepo();
+
+    /// <summary>
+    /// 用户卡片上要显示的字段，见 GitHubCardFields.User
+    /// </summary>
+    public List<string> UserFields { get; set; } = GitHubCardFields.DefaultUser();
+
+    /// <summary>
+    /// qqproxy 时，图片后面是否再带一条带「打开 GitHub」网址按钮的 markdown
+    /// </summary>
+    public bool QQUrlButton { get; set; } = true;
+
+    /// <summary>
+    /// 查询时先回一句「正在查询中…」
+    /// </summary>
+    public bool ShowProgress { get; set; } = true;
 
     /// <summary>
     /// 同一个人两次查询之间的冷却（秒），0 表示不限制
@@ -83,6 +108,25 @@ public sealed class GitHubCardConfig
     public bool IsDark => Theme == "dark";
 
     /// <summary>
+    /// 内置帮助信息，{head} / {theme} / {width} 会被替换
+    /// </summary>
+    public static string DefaultHelp() => GitHubCardCommandParser.DefaultHelp;
+
+    /// <summary>
+    /// 算好的帮助文本：占位符换成当前设置
+    /// </summary>
+    public string ResolveHelp()
+    {
+        var head = Heads?.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item))?.Trim() ?? "/gh";
+        var text = string.IsNullOrWhiteSpace(Help) ? GitHubCardCommandParser.DefaultHelp : Help;
+
+        return text
+            .Replace("{head}", head)
+            .Replace("{theme}", IsDark ? "深色" : "浅色")
+            .Replace("{width}", Width.ToString());
+    }
+
+    /// <summary>
     /// 修掉不合理的值，配置文件被手改坏了也能跑
     /// </summary>
     public void Normalize()
@@ -102,6 +146,7 @@ public sealed class GitHubCardConfig
 
         Heads = heads.Count > 0 ? heads : DefaultHeads();
         Token = (Token ?? "").Trim();
+        Help = string.IsNullOrWhiteSpace(Help) ? GitHubCardCommandParser.DefaultHelp : Help.TrimEnd();
         Width = Math.Clamp(Width, 600, 1400);
         Theme = (Theme ?? "").Trim().ToLowerInvariant() == "light" ? "light" : "dark";
         CooldownSeconds = Math.Clamp(CooldownSeconds, 0, 3600);
@@ -111,6 +156,62 @@ public sealed class GitHubCardConfig
         MaxHeight = Math.Clamp(MaxHeight, 400, 8000);
         ReadmeMaxHeight = Math.Clamp(ReadmeMaxHeight, 0, 6000);
         MaxDescriptionLength = Math.Clamp(MaxDescriptionLength, 0, 1000);
+        RepoFields = GitHubCardFields.Clean(RepoFields, GitHubCardFields.Repo, true);
+        UserFields = GitHubCardFields.Clean(UserFields, GitHubCardFields.User, true);
+    }
+
+    /// <summary>
+    /// 仓库字段签名，缓存键用
+    /// </summary>
+    public string RepoFieldsKey => string.Join(",", RepoFields);
+
+    /// <summary>
+    /// 用户字段签名，缓存键用
+    /// </summary>
+    public string UserFieldsKey => string.Join(",", UserFields);
+
+    /// <summary>
+    /// 仓库卡片上这个字段开没开
+    /// </summary>
+    public bool ShowRepoField(string key)
+    {
+        return RepoFields.Contains(key, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// 用户卡片上这个字段开没开
+    /// </summary>
+    public bool ShowUserField(string key)
+    {
+        return UserFields.Contains(key, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// 复制一份，面板预览时改字段用
+    /// </summary>
+    public GitHubCardConfig Clone()
+    {
+        return new GitHubCardConfig
+        {
+            Heads = [.. Heads],
+            Token = Token,
+            Width = Width,
+            Theme = Theme,
+            Help = Help,
+            ShowAvatar = ShowAvatar,
+            ShowTopics = ShowTopics,
+            RepoFields = [.. RepoFields],
+            UserFields = [.. UserFields],
+            QQUrlButton = QQUrlButton,
+            ShowProgress = ShowProgress,
+            CooldownSeconds = CooldownSeconds,
+            CacheSeconds = CacheSeconds,
+            TimeoutMs = TimeoutMs,
+            RenderTimeoutMs = RenderTimeoutMs,
+            MaxHeight = MaxHeight,
+            ReadmeMaxHeight = ReadmeMaxHeight,
+            MaxDescriptionLength = MaxDescriptionLength
+        };
     }
 
     /// <summary>
@@ -128,6 +229,15 @@ public sealed class GitHubCardConfig
                 Default = DefaultHeads(),
                 MaxCount = 12,
                 Description = "命令头，一行一个；比如 /gh torvalds/linux 或 /github https://github.com/owner/repo"
+            },
+            ["Help"] = new ConfigStringMap
+            {
+                Key = "Help",
+                Value = Help,
+                Default = GitHubCardCommandParser.DefaultHelp,
+                MaxLength = 4000,
+                Multiline = true,
+                Description = "帮助信息：只发 /gh 或参数不对时回这段；{head} 命令头、{theme} 主题、{width} 宽度，留空用内置"
             },
             ["Token"] = new ConfigStringMap
             {
@@ -168,6 +278,20 @@ public sealed class GitHubCardConfig
                 Value = ShowTopics,
                 Default = true,
                 Description = "显示仓库的 topics 标签"
+            },
+            ["QQUrlButton"] = new ConfigBoolMap
+            {
+                Key = "QQUrlButton",
+                Value = QQUrlButton,
+                Default = true,
+                Description = "qqproxy 时在图片后面附一条带「打开仓库 / 查看 README / 打开主页」网址按钮的 markdown 消息"
+            },
+            ["ShowProgress"] = new ConfigBoolMap
+            {
+                Key = "ShowProgress",
+                Value = ShowProgress,
+                Default = true,
+                Description = "查询时先回一句「正在查询中…」，拿到图片后再发图片；缓存命中时不发"
             },
             ["CooldownSeconds"] = new ConfigIntMap
             {

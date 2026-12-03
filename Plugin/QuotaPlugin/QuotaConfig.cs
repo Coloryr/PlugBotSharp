@@ -59,13 +59,6 @@ public sealed class QuotaConfig
                 Default = 1000,
                 Description = "每个群每天主动消息上限，QQ 目前是 1000"
             },
-            ["Template"] = new ConfigStringMap
-            {
-                Key = "Template",
-                Value = Template,
-                Default = "本群今日主动消息\\n已用：{used}/{limit}\\n剩余：{left}",
-                Description = "回复模板，\\n 换行，可用变量 {used} {left} {limit} {date} {group}"
-            }
         };
     }
 }

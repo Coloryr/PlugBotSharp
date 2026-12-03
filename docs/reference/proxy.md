@@ -72,7 +72,7 @@ public class DemoInstance : IProxyInstasnce
 switch (reply)
 {
     case TextMessage text: /* 发文本 */ break;
-    case ListMessage list: /* 拆成多条 */ break;
+    case ListMessage list: /* 能并成一条的先并，剩下的拆成多条 */ break;
     case RawMessage raw: /* 平台专属 payload */ break;
 }
 ```
@@ -216,7 +216,7 @@ curl -X POST http://127.0.0.1:10001/api/proxydemo/{实例uuid} ^
 
 - 频道消息（`AT_MESSAGE_CREATE` / `MESSAGE_CREATE` / `DIRECT_MESSAGE_CREATE`）当普通消息处理：`SenderType` 是 `Guild` / `GuildUser`、`Target` 是子频道 id、`ReplyId` 是消息 id、`ReplyEventId` 是事件 id，回复走子频道消息接口
 
-- 事件都带 `Timestamp`（Unix 秒），群事件还带 `GroupOpenId` / `OperatorOpenId`，事件没有 `msg_id`，回复发不出去
+- 事件都带 `Timestamp`（Unix 秒），群事件还带 `GroupOpenId` / `OperatorOpenId`；事件没有 `msg_id`，但机器人进群 / 退群、群消息推送开关、好友增删这几个事件带 `ReplyEventId`（事件的 `event_id`），回复时按被动回复发，不占主动消息额度；成员变动、加群申请这类事件没有可回复的 id，回复只能走主动消息
 - `QQLib` 里封好的机器人接口：`GetBotInfoAsync`（`/users/@me`）、`GetBotGuildsAsync`（`/users/@me/guilds`，支持 `before` / `after` / `limit`）、`GetUserInfoAsync`（`/v2/users/{openid}/info`）、`GenerateShareUrlAsync`（`/v2/generate_url_link`，`callback_data` 会透传到好友添加事件）
 - 频道接口：`GetGuildInfoAsync`（`/guilds/{id}`）、`GetGuildChannelsAsync`（`/guilds/{id}/channels`）、`CreateGuildChannelAsync`（`POST /guilds/{id}/channels`）、`GetChannelInfoAsync`（`/channels/{id}`）、`UpdateGuildChannelAsync`（`PATCH /channels/{id}`，只传要改的字段）、`DeleteGuildChannelAsync`（`DELETE /channels/{id}`）、`GetGuildMembersAsync`（分页，`limit` 1-400）、`GetGuildMemberAsync`、`DeleteGuildMemberAsync`（可同时拉黑 / 撤回消息）、`SendGuildMessageAsync`（`/channels/{id}/messages`，带 `msg_id` / `event_id` 为被动回复）、`RecallGuildMessageAsync`
 - 身份组：`GetGuildRolesAsync`、`CreateGuildRoleAsync`、`UpdateGuildRoleAsync`、`DeleteGuildRoleAsync`、`AddGuildMemberRoleAsync`、`RemoveGuildMemberRoleAsync`（限定子频道的身份组要传 `channelId`）、`GetChannelOnlineNumsAsync`
@@ -225,7 +225,7 @@ curl -X POST http://127.0.0.1:10001/api/proxydemo/{实例uuid} ^
 - 内容：公告 `CreateGuildAnnounceAsync` / `DeleteGuildAnnounceAsync` / `CreateChannelAnnounceAsync` / `DeleteChannelAnnounceAsync`；精华消息 `AddPinsMessageAsync` / `DeletePinsMessageAsync` / `GetPinsMessagesAsync`；日程 `GetSchedulesAsync` / `GetScheduleAsync` / `CreateScheduleAsync` / `UpdateScheduleAsync` / `DeleteScheduleAsync`；论坛 `GetThreadsAsync` / `GetThreadAsync` / `CreateThreadAsync` / `DeleteThreadAsync`；音频 `ControlAudioAsync`
 - 小程序（`miniapp/`）是客户端 SDK 文档，没有 HTTP 接口，不在 `QQLib` 里
 - 群消息：`SenderType = Group`、`Sender = member_openid`、`Target = group_openid`、`ReplyId = 平台消息 id`；单聊 `Target` 为空，回复时用 `Sender`
-- 回复走被动回复：带 `msg_id` 和按消息 id 自增的 `msg_seq`，群里发到 `v2/groups/{group_openid}/messages`，单聊发到 `v2/users/{openid}/messages`
+- 回复走被动回复：带 `msg_id`（回复事件时带 `event_id`）和按 id 自增的 `msg_seq`，群里发到 `v2/groups/{group_openid}/messages`，单聊发到 `v2/users/{openid}/messages`；两个 id 都没有就只能发主动消息，走每群每天 1000 条的配额
 - `HookType` 三种：`WebHook` 注册到组件接口服务器（`{组件接口地址}/api/qqproxy/{实例uuid}`，默认端口 10001）；`WebHost` 自己起 Kestrel，监听实例配置里的 `Port`；`WebSocket` 连官方网关收事件（发消息仍走 http）
 - WebSocket 模式：`GET /gateway` 拿地址，收到 `op 10` 按 `heartbeat_interval` 起心跳，发 `op 2` Identify（`token` 是 `QQBot {AccessToken}`，`intents` 取实例配置，`shard` 固定 `[0,1]`）；断线重连发 `op 6` Resume（带 `session_id` 和最新 `s`），`op 7` / `op 9` 会断开重连，心跳 6 秒没 `op 11` 也重连
 - 网关下发的 `t` / `d` 直接塞进 `BaseMessageObj`，和 webhook 走同一个 `QQEventParser`，所以群事件、频道事件、频道消息的处理逻辑完全共用

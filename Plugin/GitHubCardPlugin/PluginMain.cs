@@ -1,17 +1,19 @@
 using System.Collections.Concurrent;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using NLog;
 using PlugBotSharp.Api;
 using PlugBotSharp.Api.Configs;
 using PlugBotSharp.Api.Messages;
+using PlugBotSharp.QQLib;
 
 namespace GitHubCardPlugin;
 
 /// <summary>
 /// GitHub 仓库卡片插件：/gh owner/repo，拉仓库信息，拼 HTML 卡片，用 WebView2 截图发出去
 /// </summary>
-public class PluginMain : IBasePlugin
+public class PluginMain : IBasePlugin, IPanelView
 {
     private static readonly Logger Log = LogManager.GetLogger("GitHubCard");
 
@@ -31,6 +33,7 @@ public class PluginMain : IBasePlugin
     private readonly object _rendererLock = new();
     private readonly ConcurrentDictionary<string, ImageCacheEntry> _imageCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, int> _repos = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, int> _users = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, GitHubRepoRef> _lastRepos = new(StringComparer.Ordinal);
 
     private string _path = "";
@@ -48,7 +51,9 @@ public class PluginMain : IBasePlugin
     private StateValueHandle? _cacheState;
     private StateValueHandle? _failureState;
     private StateValueHandle? _lastRepoState;
+    private StateValueHandle? _lastUserState;
     private StateKvHandle? _repoState;
+    private StateKvHandle? _userState;
 
     /// <summary>
     /// 测试里换成假的 GitHub 客户端
@@ -177,6 +182,11 @@ public class PluginMain : IBasePlugin
             config.Token = tokenMap.Value;
         }
 
+        if (data.TryGetValue("Help", out var help) && help is ConfigStringMap helpMap)
+        {
+            config.Help = helpMap.Value;
+        }
+
         if (data.TryGetValue("Width", out var width) && width is ConfigIntMap widthMap)
         {
             config.Width = widthMap.Value;
@@ -195,6 +205,16 @@ public class PluginMain : IBasePlugin
         if (data.TryGetValue("ShowTopics", out var topics) && topics is ConfigBoolMap topicsMap)
         {
             config.ShowTopics = topicsMap.Value;
+        }
+
+        if (data.TryGetValue("QQUrlButton", out var qqButton) && qqButton is ConfigBoolMap qqButtonMap)
+        {
+            config.QQUrlButton = qqButtonMap.Value;
+        }
+
+        if (data.TryGetValue("ShowProgress", out var progress) && progress is ConfigBoolMap progressMap)
+        {
+            config.ShowProgress = progressMap.Value;
         }
 
         if (data.TryGetValue("CooldownSeconds", out var cooldown) && cooldown is ConfigIntMap cooldownMap)
@@ -251,7 +271,54 @@ public class PluginMain : IBasePlugin
         _cacheState = register.RegisterState("cache_hits", "缓存命中", "直接复用已有图片的次数");
         _failureState = register.RegisterState("failures", "失败次数", "GitHub 接口或渲染失败的次数");
         _lastRepoState = register.RegisterState("last_repo", "最近仓库", "最近一次查询的 owner/repo");
+        _lastUserState = register.RegisterState("last_user", "最近用户", "最近一次查询的 GitHub 用户名");
         _repoState = register.RegisterKvState("repos", "仓库次数", "各仓库被查询的次数");
+        _userState = register.RegisterKvState("users", "用户次数", "各用户被查询的次数");
+    }
+
+    /// <summary>
+    /// 自定义面板：勾选卡片上要显示的字段，并预览
+    /// </summary>
+    public List<PanelView> GetPanelView()
+    {
+        return [GitHubCardPanels.FieldsView()];
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelResult> InvokePanelAction(string key, JsonNode? argument = null)
+    {
+        return GitHubCardPanels.Invoke(this, key, argument);
+    }
+
+    /// <summary>
+    /// 保存面板勾选的字段
+    /// </summary>
+    internal (bool Ok, string Message) SaveFields(IReadOnlyList<string> repoFields, IReadOnlyList<string> userFields)
+    {
+        _config.RepoFields = GitHubCardFields.Clean(repoFields, GitHubCardFields.Repo, false);
+        _config.UserFields = GitHubCardFields.Clean(userFields, GitHubCardFields.User, false);
+        _config.Normalize();
+        SaveConfig();
+        _imageCache.Clear();
+
+        return (true, "渲染内容已保存");
+    }
+
+    /// <summary>
+    /// 面板预览：用当前配置渲染一张示例卡片
+    /// </summary>
+    internal async Task<byte[]> RenderPreviewAsync(string html, GitHubCardConfig config)
+    {
+        var (png, error) = await RenderWithRetryAsync(html, "面板预览", config);
+
+        if (png is null)
+        {
+            throw error is HtmlRenderException render
+                ? render
+                : new HtmlRenderException("预览渲染失败", error);
+        }
+
+        return png;
     }
 
     /// <summary>
@@ -274,7 +341,7 @@ public class PluginMain : IBasePlugin
         }
 
         var config = _config;
-        var command = GitHubCardCommandParser.Parse(text, config.Heads);
+        var command = GitHubCardCommandParser.Parse(text, config.Heads, config.ResolveHelp());
 
         if (!command.IsCommand)
         {
@@ -291,6 +358,20 @@ public class PluginMain : IBasePlugin
         if (command.Kind == GitHubCardCommandKind.Invalid)
         {
             await reply(new TextMessage(command.Message));
+
+            return;
+        }
+
+        if (command.Kind == GitHubCardCommandKind.User)
+        {
+            if (command.User is null)
+            {
+                await reply(new TextMessage("用户名不合法"));
+
+                return;
+            }
+
+            await HandleUserAsync(message, command.User, command.Theme ?? config.Theme, config, reply);
 
             return;
         }
@@ -337,9 +418,21 @@ public class PluginMain : IBasePlugin
             _lastRepoState?.Set(repo.FullName);
             _repoState?.Set(repo.FullName, _repos.AddOrUpdate(repo.FullName, 1, (_, count) => count + 1));
 
-            await reply(new ImageFileMessage(cached.Path, ImageType.Png));
+            var cachedUrl = readme
+                ? $"https://github.com/{repo.FullName}#readme"
+                : $"https://github.com/{repo.FullName}";
+
+            await reply(BuildImageReply(cached.Path, message, config,
+                readme ? repo.FullName + " · README" : repo.FullName,
+                cachedUrl,
+                readme ? "查看 README" : "打开仓库"));
 
             return;
+        }
+
+        if (config.ShowProgress)
+        {
+            await reply(new TextMessage("正在查询中…"));
         }
 
         GitHubRepoInfo info;
@@ -383,33 +476,7 @@ public class PluginMain : IBasePlugin
         var html = readme
             ? GitHubCardHtml.BuildReadme(info, config, theme)
             : GitHubCardHtml.Build(info, config, DateTimeOffset.UtcNow, theme);
-        byte[]? png = null;
-        Exception? renderError = null;
-
-        // WebView2 偶尔会在第一次截图时卡住，重建渲染器再试一次
-        for (var attempt = 0; attempt < 2; attempt++)
-        {
-            try
-            {
-                png = await GetRenderer().RenderPngAsync(html, config.Width, config.MaxHeight,
-                    config.RenderTimeoutMs);
-                renderError = null;
-
-                break;
-            }
-            catch (Exception e)
-            {
-                renderError = e;
-                DisposeRenderer();
-
-                Log.Warn(e, $"渲染 GitHub 图片失败（第 {attempt + 1} 次）：{repo.FullName}");
-
-                if (attempt == 0)
-                {
-                    await Task.Delay(300);
-                }
-            }
-        }
+        var (png, renderError) = await RenderWithRetryAsync(html, repo.FullName, config);
 
         if (png is null)
         {
@@ -428,7 +495,7 @@ public class PluginMain : IBasePlugin
             return;
         }
 
-        var path = SaveImage(repo, png, readme);
+        var path = SaveImage(readme ? "readme" : "card", repo.Owner, repo.Name, png);
 
         if (config.CacheSeconds > 0)
         {
@@ -444,7 +511,204 @@ public class PluginMain : IBasePlugin
 
         Log.Debug($"GitHub {(readme ? "README" : "卡片")}：{repo.FullName} {png.Length} 字节");
 
-        await reply(new ImageFileMessage(path, ImageType.Png));
+        await reply(BuildImageReply(path, message, config,
+            readme ? info.FullName + " · README" : info.FullName,
+            readme ? info.HtmlUrl + "#readme" : info.HtmlUrl,
+            readme ? "查看 README" : "打开仓库"));
+    }
+
+    /// <summary>
+    /// 处理用户卡片
+    /// </summary>
+    private async Task HandleUserAsync(ProxyMessage message, GitHubUserRef user, string theme,
+        GitHubCardConfig config, Func<BaseMessage, Task> reply)
+    {
+        if (IsCoolingDown(message, out var remaining))
+        {
+            await reply(new TextMessage($"查询太频繁了，{remaining} 秒后再试"));
+
+            return;
+        }
+
+        var cacheKey = BuildUserCacheKey(user, config, theme);
+
+        if (config.CacheSeconds > 0
+            && _imageCache.TryGetValue(cacheKey, out var cached)
+            && (DateTime.UtcNow - cached.At).TotalSeconds < config.CacheSeconds
+            && File.Exists(cached.Path))
+        {
+            _cacheState?.Set(Interlocked.Increment(ref _cacheHits));
+            _queryState?.Set(Interlocked.Increment(ref _queries));
+            _lastUserState?.Set(user.Login);
+            _userState?.Set(user.Login, _users.AddOrUpdate(user.Login, 1, (_, count) => count + 1));
+
+            await reply(BuildImageReply(cached.Path, message, config, "@" + user.Login,
+                $"https://github.com/{user.Login}", "打开主页"));
+
+            return;
+        }
+
+        if (config.ShowProgress)
+        {
+            await reply(new TextMessage("正在查询中…"));
+        }
+
+        GitHubUserInfo info;
+
+        try
+        {
+            var client = ClientOverride ?? _client;
+
+            info = await client.GetUserAsync(config.Token, user, config.ShowAvatar, config.TimeoutMs);
+        }
+        catch (GitHubApiException e)
+        {
+            _failureState?.Set(Interlocked.Increment(ref _failures));
+            Log.Warn(e, "获取 GitHub 用户失败：" + user.Login);
+
+            await reply(new TextMessage("获取用户失败：" + e.Message));
+
+            return;
+        }
+        catch (Exception e)
+        {
+            _failureState?.Set(Interlocked.Increment(ref _failures));
+            Log.Error(e, "获取 GitHub 用户异常：" + user.Login);
+
+            await reply(new TextMessage("获取用户失败：网络或接口异常"));
+
+            return;
+        }
+
+        var html = GitHubCardHtml.BuildUser(info, config, theme);
+        var (png, renderError) = await RenderWithRetryAsync(html, "@" + user.Login, config);
+
+        if (png is null)
+        {
+            _failureState?.Set(Interlocked.Increment(ref _failures));
+            Log.Error(renderError, "渲染 GitHub 用户失败：" + user.Login);
+
+            var reason = renderError switch
+            {
+                HtmlRenderException render => render.Message,
+                TimeoutException => "渲染超时",
+                _ => "图片渲染异常"
+            };
+
+            await reply(new TextMessage("图片渲染失败：" + reason + "\n" + info.HtmlUrl));
+
+            return;
+        }
+
+        var path = SaveImage("user", user.Login, user.Login, png);
+
+        if (config.CacheSeconds > 0)
+        {
+            _imageCache[cacheKey] = new ImageCacheEntry(path, DateTime.UtcNow);
+        }
+
+        CleanupImages();
+
+        _renderState?.Set(Interlocked.Increment(ref _renders));
+        _queryState?.Set(Interlocked.Increment(ref _queries));
+        _lastUserState?.Set(info.Login);
+        _userState?.Set(info.Login, _users.AddOrUpdate(info.Login, 1, (_, count) => count + 1));
+
+        Log.Debug($"GitHub 用户：{info.Login} {png.Length} 字节");
+
+        await reply(BuildImageReply(path, message, config, "@" + info.Login, info.HtmlUrl, "打开主页"));
+    }
+
+    /// <summary>
+    /// 图片回复；qqproxy 群聊 / 单聊时再附一条带网址按钮的 markdown
+    /// </summary>
+    private static BaseMessage BuildImageReply(string path, ProxyMessage message, GitHubCardConfig config,
+        string caption, string url, string label)
+    {
+        var image = new ImageFileMessage(path, ImageType.Png);
+
+        if (!config.QQUrlButton
+            || !string.Equals(message.Id, "qqproxy", StringComparison.OrdinalIgnoreCase)
+            || message.SenderType is not (MessageSenderType.User or MessageSenderType.Group))
+        {
+            return image;
+        }
+
+        var button = new ButtonObj
+        {
+            Id = "1",
+            RenderData = new RenderDataObj
+            {
+                Label = label,
+                VisitedLabel = label,
+                Style = RenderDataStyle.BlueBorder
+            },
+            Action = new ActionObj
+            {
+                Type = ActionType.JumpHttp,
+                Permission = new PermissionObj
+                {
+                    Type = PermissionType.All,
+                    SpecifyUserIds = [],
+                    SpecifyRoleIds = []
+                },
+                Data = url,
+                UnsupportTips = "请升级客户端"
+            }
+        };
+
+        var obj = new SendGroupMessageObj
+        {
+            MsgType = 2,
+            Markdown = new MessageMarkdownObj { Content = caption },
+            Keyboard = new KeyboardObj
+            {
+                Content = new KeyboardContentObj
+                {
+                    Rows = [new RowObj { Buttons = [button] }]
+                }
+            }
+        };
+
+        var payload = JsonSerializer.SerializeToNode(obj, QQJsonContext.Default.SendGroupMessageObj)!;
+
+        return new ListMessage(image, new RawMessage(QQMessage.SendName, payload));
+    }
+
+    /// <summary>
+    /// 渲染图片，WebView2 偶尔会在截图时卡住，重建渲染器再试一次
+    /// </summary>
+    private async Task<(byte[]? Png, Exception? Error)> RenderWithRetryAsync(string html, string label,
+        GitHubCardConfig config)
+    {
+        byte[]? png = null;
+        Exception? error = null;
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                png = await GetRenderer().RenderPngAsync(html, config.Width, config.MaxHeight,
+                    config.RenderTimeoutMs);
+                error = null;
+
+                break;
+            }
+            catch (Exception e)
+            {
+                error = e;
+                DisposeRenderer();
+
+                Log.Warn(e, $"渲染 GitHub 图片失败（第 {attempt + 1} 次）：{label}");
+
+                if (attempt == 0)
+                {
+                    await Task.Delay(300);
+                }
+            }
+        }
+
+        return (png, error);
     }
 
     /// <summary>
@@ -452,11 +716,7 @@ public class PluginMain : IBasePlugin
     /// </summary>
     private static string BuildHelp(GitHubCardConfig config)
     {
-        var head = config.Heads.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item))?.Trim() ?? "/gh";
-        var theme = config.IsDark ? "深色" : "浅色";
-
-        return GitHubCardCommandParser.Usage(head) +
-               $"\n默认主题：{theme}（命令里写 dark / light 可覆盖） · 宽度 {config.Width}px";
+        return config.ResolveHelp();
     }
 
     /// <summary>
@@ -472,7 +732,23 @@ public class PluginMain : IBasePlugin
             config.ShowAvatar,
             config.ShowTopics,
             readme ? config.ReadmeMaxHeight : 0,
-            config.MaxDescriptionLength);
+            config.MaxDescriptionLength,
+            readme ? "" : config.RepoFieldsKey);
+    }
+
+    /// <summary>
+    /// 用户图片缓存键：用户 + 主题 + 宽度 + 头像 + 简介长度
+    /// </summary>
+    private static string BuildUserCacheKey(GitHubUserRef user, GitHubCardConfig config, string theme)
+    {
+        return string.Join('|',
+            "user",
+            user.Login.ToLowerInvariant(),
+            theme,
+            config.Width,
+            config.ShowAvatar,
+            config.MaxDescriptionLength,
+            config.UserFieldsKey);
     }
 
     /// <summary>
@@ -519,15 +795,14 @@ public class PluginMain : IBasePlugin
     /// <summary>
     /// 把 PNG 写到 images 目录
     /// </summary>
-    private string SaveImage(GitHubRepoRef repo, byte[] png, bool readme)
+    private string SaveImage(string prefix, string owner, string name, byte[] png)
     {
         var folder = ImageFolder;
 
         Directory.CreateDirectory(folder);
 
-        var kind = readme ? "readme" : "card";
-        var name = $"{kind}-{Safe(repo.Owner)}-{Safe(repo.Name)}-{DateTime.Now:yyyyMMddHHmmss}-{Guid.NewGuid():N}.png";
-        var path = Path.Combine(folder, name);
+        var file = $"{prefix}-{Safe(owner)}-{Safe(name)}-{DateTime.Now:yyyyMMddHHmmss}-{Guid.NewGuid():N}.png";
+        var path = Path.Combine(folder, file);
 
         File.WriteAllBytes(path, png);
 

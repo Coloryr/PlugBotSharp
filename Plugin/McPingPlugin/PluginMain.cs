@@ -166,6 +166,15 @@ public class PluginMain : IBasePlugin
                 MaxLength = 128,
                 Description = "只发命令头时查询的服务器，留空则不查"
             },
+            ["Help"] = new ConfigStringMap
+            {
+                Key = "Help",
+                Value = config.Help,
+                Default = McPingConfig.DefaultHelp,
+                MaxLength = 2000,
+                Multiline = true,
+                Description = "帮助信息：只发 /mc 或参数不对时回这段；{prefix} 命令头、{server} 默认服务器、{default} 配了默认服务器时自动加的那行，留空用内置"
+            },
             ["TimeoutMs"] = new ConfigIntMap
             {
                 Key = "TimeoutMs",
@@ -334,6 +343,11 @@ public class PluginMain : IBasePlugin
             config.DefaultServer = serverMap.Value;
         }
 
+        if (data.TryGetValue("Help", out var help) && help is ConfigStringMap helpMap)
+        {
+            config.Help = helpMap.Value;
+        }
+
         if (data.TryGetValue("TimeoutMs", out var timeout) && timeout is ConfigIntMap timeoutMap)
         {
             config.TimeoutMs = timeoutMap.Value;
@@ -450,7 +464,7 @@ public class PluginMain : IBasePlugin
             return;
         }
 
-        var command = McPingCommandParser.Parse(text, _config.Head, _config.DefaultServer);
+        var command = McPingCommandParser.Parse(text, _config.Head, _config.DefaultServer, _config.ResolveHelp());
 
         if (!command.IsCommand)
         {

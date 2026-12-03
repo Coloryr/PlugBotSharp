@@ -37,7 +37,7 @@ dotnet build Plugin/McmodPlugin/McmodPlugin.csproj
 | --- | --- |
 | `/mcmod jei` | 搜「jei」，回第 1 页 |
 | `/mcmod 机械动力 2` | 搜「机械动力」，回第 2 页 |
-| `/mcmod help` | 用法和当前筛选 |
+| `/mcmod` | 用法和当前筛选 |
 | `/模组 jei` | 中文命令头，效果一样 |
 
 - 页码从 1 开始，接口内部会转成 0 开始；页码范围 1 - 100
@@ -50,6 +50,7 @@ dotnet build Plugin/McmodPlugin/McmodPlugin.csproj
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
 | `Heads` | `/mcmod`、`/模组`、`/mc百科` | 命令头，一行一个 |
+| `Help` | 内置用法 | 帮助信息：只发 `/mcmod` 或参数不对时回这段；默认已填好内置文案，支持 {head} {version} {loader} {packs} |
 | `UseMarkdown` | 关 | 用 `MarkdownMessage` 发回复；平台不支持就保持关闭 |
 | `MaxResults` | `8` | 一次最多回几条，1 - 20 |
 | `GameVersion` | 空 | 只搜这个游戏版本，空表示不限，例如 `1.20.1` |

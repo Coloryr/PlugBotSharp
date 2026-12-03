@@ -317,12 +317,55 @@ internal static class ComponentInstaller
                 }
             }
 
+            // 先整体改名备份，避免删到一半遇到被占用的 dll 留下半个组件
+            string? backup = null;
+
             if (Directory.Exists(target))
             {
-                Directory.Delete(target, true);
+                backup = Path.Combine(BotManager.ComponentsPath,
+                    ".replace-" + id + "-" + Guid.NewGuid().ToString("N"));
+
+                try
+                {
+                    Directory.Move(target, backup);
+                }
+                catch (Exception e)
+                {
+                    error = BotLang.GetLang(BotLangKey.ComponentInstallLocked, id);
+                    BotManager.Logger.Error(e, error);
+
+                    return false;
+                }
             }
 
-            Directory.Move(staging, target);
+            try
+            {
+                Directory.Move(staging, target);
+            }
+            catch
+            {
+                // 新目录没放进去，把旧组件挪回来
+                if (backup is not null && Directory.Exists(backup))
+                {
+                    TryDeleteFolder(target);
+
+                    try
+                    {
+                        Directory.Move(backup, target);
+                    }
+                    catch
+                    {
+                        // 恢复失败时旧内容还在 .replace-*，下次启动不加载
+                    }
+                }
+
+                throw;
+            }
+
+            if (backup is not null)
+            {
+                TryDeleteFolder(backup);
+            }
         }
         catch (Exception e)
         {

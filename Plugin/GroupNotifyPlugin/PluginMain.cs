@@ -53,6 +53,11 @@ public class PluginMain : IBasePlugin, IPanelView
     public string Welcome => _config.Welcome;
 
     /// <summary>
+    /// 进群通知内容
+    /// </summary>
+    public string JoinText => _config.JoinText;
+
+    /// <summary>
     /// 退群通知内容
     /// </summary>
     public string LeaveText => _config.LeaveText;
@@ -71,6 +76,11 @@ public class PluginMain : IBasePlugin, IPanelView
     /// 退群通知的目标 openid
     /// </summary>
     public string NotifyTarget => _config.LeaveNotify;
+
+    /// <summary>
+    /// 绑定命令是否还在生效
+    /// </summary>
+    public bool AllowBind => _config.AllowBind;
 
     /// <summary>
     /// 目标类型：none / group / user
@@ -176,11 +186,6 @@ public class PluginMain : IBasePlugin, IPanelView
 
         var config = _config;
 
-        if (data.TryGetValue("Welcome", out var welcome) && welcome is ConfigStringMap welcomeMap)
-        {
-            config.Welcome = welcomeMap.Value;
-        }
-
         if (data.TryGetValue("LeaveNotify", out var notify) && notify is ConfigStringMap notifyMap)
         {
             config.LeaveNotify = notifyMap.Value;
@@ -191,9 +196,19 @@ public class PluginMain : IBasePlugin, IPanelView
             config.LeaveNotifyGroup = groupMap.Value;
         }
 
-        if (data.TryGetValue("LeaveText", out var leaveText) && leaveText is ConfigStringMap leaveMap)
+        if (data.TryGetValue("AllowBind", out var allowBind) && allowBind is ConfigBoolMap allowMap)
         {
-            config.LeaveText = leaveMap.Value;
+            config.AllowBind = allowMap.Value;
+        }
+
+        if (data.TryGetValue("BindCommand", out var bindCommand) && bindCommand is ConfigStringMap bindMap)
+        {
+            config.BindCommand = bindMap.Value;
+        }
+
+        if (data.TryGetValue("UnbindCommand", out var unbindCommand) && unbindCommand is ConfigStringMap unbindMap)
+        {
+            config.UnbindCommand = unbindMap.Value;
         }
 
         config.Normalize();
@@ -262,7 +277,8 @@ public class PluginMain : IBasePlugin, IPanelView
 
         var text = ExtractText(message.Message).Trim();
 
-        if (text.Length > 0)
+        // 绑定开关关掉后，绑定 / 解绑命令当没看见
+        if (text.Length > 0 && _config.AllowBind)
         {
             if (text.Equals(_config.BindCommand, StringComparison.OrdinalIgnoreCase))
             {
@@ -294,6 +310,9 @@ public class PluginMain : IBasePlugin, IPanelView
                         .ConfigureAwait(false);
                 }
 
+                await SendNoticeAsync(message, _config.JoinText, add.GroupOpenId, add.OperatorOpenId)
+                    .ConfigureAwait(false);
+
                 break;
 
             case GroupDelRobotMessage del:
@@ -303,7 +322,8 @@ public class PluginMain : IBasePlugin, IPanelView
 
                 Log.Info($"机器人退出群 {del.GroupOpenId}，操作者 {del.OperatorOpenId}");
 
-                await NotifyLeaveAsync(message, del, token).ConfigureAwait(false);
+                await SendNoticeAsync(message, _config.LeaveText, del.GroupOpenId, del.OperatorOpenId)
+                    .ConfigureAwait(false);
 
                 break;
         }
@@ -367,16 +387,16 @@ public class PluginMain : IBasePlugin, IPanelView
     }
 
     /// <summary>
-    /// 退群时按配置发通知，没配目标就只记录
+    /// 按模板给通知目标发一条消息，没配目标或内容为空就跳过
     /// </summary>
-    private async Task NotifyLeaveAsync(ProxyMessage message, GroupDelRobotMessage del, CancellationToken token)
+    private async Task SendNoticeAsync(ProxyMessage message, string? template, string group, string operatorId)
     {
         if (string.IsNullOrWhiteSpace(_config.LeaveNotify))
         {
             return;
         }
 
-        var text = Format(_config.LeaveText, del.GroupOpenId, del.OperatorOpenId);
+        var text = Format(template, group, operatorId);
 
         if (text.Length == 0)
         {
@@ -406,7 +426,7 @@ public class PluginMain : IBasePlugin, IPanelView
         }
         catch (Exception e)
         {
-            Log.Error(e, "发送退群通知失败");
+            Log.Error(e, "发送通知失败");
         }
     }
 
@@ -470,10 +490,11 @@ public class PluginMain : IBasePlugin, IPanelView
     /// </summary>
     /// <param name="welcome">进群欢迎语</param>
     /// <param name="leaveText">退群通知内容</param>
-    internal void SetReplies(string? welcome, string? leaveText)
+    internal void SetReplies(string? welcome, string? leaveText, string? joinText)
     {
         _config.Welcome = welcome ?? "";
         _config.LeaveText = leaveText ?? "";
+        _config.JoinText = joinText ?? "";
         _config.Normalize();
         SaveConfig();
     }
@@ -487,6 +508,7 @@ public class PluginMain : IBasePlugin, IPanelView
 
         _config.Welcome = defaults.Welcome;
         _config.LeaveText = defaults.LeaveText;
+        _config.JoinText = defaults.JoinText;
         _config.Normalize();
         SaveConfig();
     }

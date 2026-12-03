@@ -151,6 +151,11 @@ public class PluginMain : IBasePlugin
             config.Heads = headsMap.Value?.ToList() ?? [];
         }
 
+        if (data.TryGetValue("Help", out var help) && help is ConfigStringMap helpMap)
+        {
+            config.Help = helpMap.Value;
+        }
+
         if (data.TryGetValue("UseMarkdown", out var markdown) && markdown is ConfigBoolMap markdownMap)
         {
             config.UseMarkdown = markdownMap.Value;
@@ -238,7 +243,7 @@ public class PluginMain : IBasePlugin
         }
 
         var config = _config;
-        var command = McmodCommandParser.Parse(text, config.Heads);
+        var command = McmodCommandParser.Parse(text, config.Heads, config.ResolveHelp());
 
         if (!command.IsCommand)
         {

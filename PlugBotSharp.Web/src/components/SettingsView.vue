@@ -409,6 +409,13 @@ watch(
         <select v-else-if="item.type === 'enum'" v-model="item.value">
           <option v-for="opt in item.options || []" :key="opt" :value="opt">{{ optionLabel(opt) }}</option>
         </select>
+        <textarea
+          v-else-if="item.type === 'string' && item.multiline"
+          v-model="item.value"
+          rows="8"
+          :maxlength="item.maxLength > 0 ? item.maxLength : undefined"
+          :placeholder="item.placeholder || undefined"
+        ></textarea>
         <input
           v-else-if="item.type === 'string'"
           v-model="item.value"

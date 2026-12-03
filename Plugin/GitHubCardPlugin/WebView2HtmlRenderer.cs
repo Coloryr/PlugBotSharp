@@ -150,6 +150,9 @@ public sealed class WebView2HtmlRenderer : IHtmlRenderer
         }
 
         _shutdown.Task.Wait(5000);
+
+        // 等线程真正退出，否则 WebView2 的 COM 对象还会把组件程序集钉住
+        _thread?.Join(5000);
         _thread = null;
         _controller = null;
         _core = null;

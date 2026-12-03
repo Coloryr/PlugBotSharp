@@ -113,6 +113,8 @@ public static class GitHubCardHtml
         }
         .readme-body { margin-top: 18px; }
         .readme-empty { margin-top: 18px; color: var(--muted); }
+        .user-card .desc { -webkit-line-clamp: 3; }
+        .user-meta .meta-item { max-width: 100%; overflow-wrap: anywhere; }
         .readme-more {
           margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);
           color: var(--muted); font-size: 12.5px;
@@ -184,6 +186,23 @@ public static class GitHubCardHtml
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 2c1.981 0 3.671.992 4.933 2.078 1.27 1.091 2.187 2.345 2.637 3.023a1.62 1.62 0 0 1 0 1.798c-.45.678-1.367 1.932-2.637 3.023C11.67 13.008 9.981 14 8 14c-1.981 0-3.671-.992-4.933-2.078C1.797 10.83.88 9.576.43 8.898a1.62 1.62 0 0 1 0-1.798c.45-.677 1.367-1.931 2.637-3.022C4.33 2.992 6.019 2 8 2ZM1.679 7.932a.12.12 0 0 0 0 .136c.411.622 1.241 1.75 2.366 2.717C5.176 11.758 6.527 12.5 8 12.5c1.473 0 2.824-.742 3.955-1.715 1.124-.967 1.954-2.096 2.366-2.717a.12.12 0 0 0 0-.136c-.412-.621-1.242-1.75-2.366-2.717C10.824 4.242 9.473 3.5 8 3.5c-1.473 0-2.824.742-3.955 1.715-1.124.967-1.954 2.096-2.366 2.717ZM8 10a2 2 0 1 1-.001-3.999A2 2 0 0 1 8 10Z"/></svg>
         """;
 
+
+    private const string PeopleIcon = """
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5.5 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5Zm0 6.5c2.2 0 4 1.8 4 4v1h-8v-1c0-2.2 1.8-4 4-4Zm5.5-5a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm0 5c1.9 0 3.5 1.4 3.9 3.2l.1.8h-3v-1c0-1.1-.4-2.1-1-2.9Z"/></svg>
+        """;
+
+    private const string UserPlusIcon = """
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M6 3a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5Zm0 6c2.2 0 4 1.8 4 4v1H2v-1c0-2.2 1.8-4 4-4Zm8-5.5v2h2v1.5h-2v2h-1.5v-2h-2V5.5h2v-2H14Z"/></svg>
+        """;
+
+    private const string RepoIcon = """
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 0 1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.25.25 0 0 0-.3 0L5.4 15.65a.25.25 0 0 1-.4-.2Z"/></svg>
+        """;
+
+    private const string CodeIcon = """
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="m11.28 3.22 4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.275-.326.749.749 0 0 1 .215-.734L13.94 8l-3.72-3.72a.749.749 0 0 1 .326-1.275.749.749 0 0 1 .734.215Zm-6.56 0a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042L2.06 8l3.72 3.72a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L.47 8.53a.75.75 0 0 1 0-1.06Z"/></svg>
+        """;
+
     /// <summary>
     /// 拼一张仓库卡片
     /// </summary>
@@ -235,28 +254,51 @@ public static class GitHubCardHtml
 
         html.Append("</div><div class=\"name\">").Append(Encode(info.Name)).Append("</div></div></div>");
 
-        var description = info.Description;
-
-        if (config.MaxDescriptionLength > 0 && description.Length > config.MaxDescriptionLength)
+        if (config.ShowRepoField("description"))
         {
-            description = description[..config.MaxDescriptionLength] + "…";
+            var description = info.Description;
+
+            if (config.MaxDescriptionLength > 0 && description.Length > config.MaxDescriptionLength)
+            {
+                description = description[..config.MaxDescriptionLength] + "…";
+            }
+
+            if (description.Length == 0)
+            {
+                html.Append("<div class=\"desc empty\">没有填写描述</div>");
+            }
+            else
+            {
+                html.Append("<div class=\"desc\">").Append(Encode(description)).Append("</div>");
+            }
         }
 
-        if (description.Length == 0)
+        var stats = new StringBuilder();
+
+        if (config.ShowRepoField("stars"))
         {
-            html.Append("<div class=\"desc empty\">没有填写描述</div>");
-        }
-        else
-        {
-            html.Append("<div class=\"desc\">").Append(Encode(description)).Append("</div>");
+            AppendStat(stats, StarIcon, info.Stars, "Stars");
         }
 
-        html.Append("<div class=\"stats\">");
-        AppendStat(html, StarIcon, info.Stars, "Stars");
-        AppendStat(html, ForkIcon, info.Forks, "Forks");
-        AppendStat(html, IssueIcon, info.OpenIssues, "Issues");
-        AppendStat(html, EyeIcon, info.Watchers, "Watchers");
-        html.Append("</div>");
+        if (config.ShowRepoField("forks"))
+        {
+            AppendStat(stats, ForkIcon, info.Forks, "Forks");
+        }
+
+        if (config.ShowRepoField("issues"))
+        {
+            AppendStat(stats, IssueIcon, info.OpenIssues, "Issues");
+        }
+
+        if (config.ShowRepoField("watchers"))
+        {
+            AppendStat(stats, EyeIcon, info.Watchers, "Watchers");
+        }
+
+        if (stats.Length > 0)
+        {
+            html.Append("<div class=\"stats\">").Append(stats).Append("</div>");
+        }
 
         if (config.ShowTopics && info.Topics.Count > 0)
         {
@@ -270,38 +312,48 @@ public static class GitHubCardHtml
             html.Append("</div>");
         }
 
-        html.Append("<div class=\"meta\">");
+        var meta = new StringBuilder();
 
-        if (info.Language.Length > 0)
+        if (config.ShowRepoField("language") && info.Language.Length > 0)
         {
-            html.Append("<span class=\"meta-item\"><span class=\"lang-dot\" style=\"background:")
+            meta.Append("<span class=\"meta-item\"><span class=\"lang-dot\" style=\"background:")
                 .Append(LanguageColor(info.Language)).Append("\"></span>")
                 .Append(Encode(info.Language)).Append("</span>");
         }
 
-        if (info.License.Length > 0)
+        if (config.ShowRepoField("license") && info.License.Length > 0)
         {
-            html.Append("<span class=\"meta-item\">").Append(Encode(info.License)).Append("</span>");
+            meta.Append("<span class=\"meta-item\">").Append(Encode(info.License)).Append("</span>");
         }
 
-        if (info.DefaultBranch.Length > 0)
+        if (config.ShowRepoField("branch") && info.DefaultBranch.Length > 0)
         {
-            html.Append("<span class=\"meta-item\">默认分支 ").Append(Encode(info.DefaultBranch)).Append("</span>");
+            meta.Append("<span class=\"meta-item\">默认分支 ").Append(Encode(info.DefaultBranch)).Append("</span>");
         }
 
-        html.Append("<span class=\"meta-item\">").Append(FormatSize(info.SizeKb)).Append("</span>");
+        if (config.ShowRepoField("size"))
+        {
+            meta.Append("<span class=\"meta-item\">").Append(FormatSize(info.SizeKb)).Append("</span>");
+        }
 
         var updated = info.PushedAt ?? info.UpdatedAt;
 
-        if (updated is not null)
+        if (config.ShowRepoField("updated") && updated is not null)
         {
-            html.Append("<span class=\"meta-item\">更新于 ").Append(Relative(updated.Value, now)).Append("</span>");
+            meta.Append("<span class=\"meta-item\">更新于 ").Append(Relative(updated.Value, now)).Append("</span>");
         }
 
-        html.Append("</div>");
+        if (meta.Length > 0)
+        {
+            html.Append("<div class=\"meta\">").Append(meta).Append("</div>");
+        }
 
-        html.Append("<div class=\"footer\"><span>").Append(Encode(info.HtmlUrl)).Append("</span>");
-        html.Append("<span class=\"branch\">").Append(Encode(info.FullName)).Append("</span></div>");
+        if (config.ShowRepoField("link"))
+        {
+            html.Append("<div class=\"footer\"><span>").Append(Encode(info.HtmlUrl)).Append("</span>");
+            html.Append("<span class=\"branch\">").Append(Encode(info.FullName)).Append("</span></div>");
+        }
+
         html.Append("</div>");
 
         html.Append("</div></body></html>");
@@ -368,6 +420,145 @@ public static class GitHubCardHtml
                 })();
                 </script>
                 """);
+        }
+
+        html.Append("</div></div></body></html>");
+
+        return html.ToString();
+    }
+
+    /// <summary>
+    /// 拼一张用户卡片
+    /// </summary>
+    /// <param name="info">用户信息</param>
+    /// <param name="config">配置</param>
+    /// <param name="theme">命令里指定的主题，空表示用配置里的</param>
+    /// <returns>完整 HTML</returns>
+    public static string BuildUser(GitHubUserInfo info, GitHubCardConfig config, string? theme = null)
+    {
+        var html = new StringBuilder();
+        var displayName = info.Name.Length > 0 ? info.Name : info.Login;
+
+        AppendTheme(html, config, theme);
+        html.Append("<div id=\"").Append(RootId).Append("\"><div class=\"card user-card\">");
+
+        html.Append("<div class=\"head\">");
+
+        if (config.ShowAvatar)
+        {
+            if (info.AvatarDataUri.Length > 0)
+            {
+                html.Append("<img class=\"avatar\" src=\"").Append(info.AvatarDataUri).Append("\" alt=\"\">");
+            }
+            else
+            {
+                var (from, to) = AvatarColors(info.Login);
+                var letter = info.Login.Length > 0 ? char.ToUpperInvariant(info.Login[0]).ToString() : "?";
+
+                html.Append("<div class=\"avatar avatar-letter\" style=\"background:linear-gradient(135deg,")
+                    .Append(from).Append(',').Append(to).Append(")\">")
+                    .Append(Encode(letter)).Append("</div>");
+            }
+        }
+
+        html.Append("<div class=\"head-main\"><div class=\"owner-line\"><span class=\"owner\">@")
+            .Append(Encode(info.Login)).Append("</span>");
+
+        if (info.Type.Equals("Organization", StringComparison.OrdinalIgnoreCase))
+        {
+            html.Append("<span class=\"badge\">Organization</span>");
+        }
+
+        if (config.ShowUserField("hireable") && info.Hireable)
+        {
+            html.Append("<span class=\"badge\">Hireable</span>");
+        }
+
+        html.Append("</div><div class=\"name\">").Append(Encode(displayName)).Append("</div></div></div>");
+
+        if (config.ShowUserField("bio"))
+        {
+            var bio = info.Bio;
+
+            if (config.MaxDescriptionLength > 0 && bio.Length > config.MaxDescriptionLength)
+            {
+                bio = bio[..config.MaxDescriptionLength] + "…";
+            }
+
+            if (bio.Length == 0)
+            {
+                html.Append("<div class=\"desc empty\">没有填写简介</div>");
+            }
+            else
+            {
+                html.Append("<div class=\"desc\">").Append(Encode(bio)).Append("</div>");
+            }
+        }
+
+        var stats = new StringBuilder();
+
+        if (config.ShowUserField("followers"))
+        {
+            AppendStat(stats, PeopleIcon, info.Followers, "Followers");
+        }
+
+        if (config.ShowUserField("following"))
+        {
+            AppendStat(stats, UserPlusIcon, info.Following, "Following");
+        }
+
+        if (config.ShowUserField("repos"))
+        {
+            AppendStat(stats, RepoIcon, info.PublicRepos, "Repos");
+        }
+
+        if (config.ShowUserField("gists"))
+        {
+            AppendStat(stats, CodeIcon, info.PublicGists, "Gists");
+        }
+
+        if (stats.Length > 0)
+        {
+            html.Append("<div class=\"stats\">").Append(stats).Append("</div>");
+        }
+
+        var meta = new StringBuilder();
+
+        if (config.ShowUserField("company") && info.Company.Length > 0)
+        {
+            meta.Append("<span class=\"meta-item\">公司：").Append(Encode(info.Company)).Append("</span>");
+        }
+
+        if (config.ShowUserField("location") && info.Location.Length > 0)
+        {
+            meta.Append("<span class=\"meta-item\">位置：").Append(Encode(info.Location)).Append("</span>");
+        }
+
+        if (config.ShowUserField("blog") && info.Blog.Length > 0)
+        {
+            meta.Append("<span class=\"meta-item\">主页：").Append(Encode(info.Blog)).Append("</span>");
+        }
+
+        if (config.ShowUserField("twitter") && info.Twitter.Length > 0)
+        {
+            meta.Append("<span class=\"meta-item\">Twitter：@").Append(Encode(info.Twitter)).Append("</span>");
+        }
+
+        if (config.ShowUserField("joined") && info.CreatedAt is not null)
+        {
+            meta.Append("<span class=\"meta-item\">加入于 ")
+                .Append(info.CreatedAt.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Append("</span>");
+        }
+
+        if (meta.Length > 0)
+        {
+            html.Append("<div class=\"meta user-meta\">").Append(meta).Append("</div>");
+        }
+
+        if (config.ShowUserField("link"))
+        {
+            html.Append("<div class=\"footer\"><span>").Append(Encode(info.HtmlUrl)).Append("</span>");
+            html.Append("<span class=\"branch\">@").Append(Encode(info.Login)).Append("</span></div>");
         }
 
         html.Append("</div></div></body></html>");

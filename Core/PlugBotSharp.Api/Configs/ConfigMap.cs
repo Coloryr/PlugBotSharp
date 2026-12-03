@@ -257,6 +257,10 @@ public record ConfigStringMap : ConfigMap
     /// 密码框，网页端不明文回显
     /// </summary>
     public bool Secret { get; set; }
+    /// <summary>
+    /// 多行文本，网页端用文本域，换行原样保留
+    /// </summary>
+    public bool Multiline { get; set; }
 }
 
 /// <summary>

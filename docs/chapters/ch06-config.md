@@ -52,7 +52,7 @@ public void UpdateMap(Dictionary<string, ConfigMap> data)
 | `short` / `ushort` / `uint` / `long` / `ulong` | `ConfigShortMap` / `ConfigUshortMap` / `ConfigUintMap` / `ConfigLongMap` / `ConfigUlongMap` | 整数框 |
 | `float` / `double` | `ConfigFloatMap` / `ConfigDoubleMap` | 小数框 |
 | `bool` | `ConfigBoolMap` | 开关 |
-| `string` | `ConfigStringMap` | 文本框，`Secret = true` 是密码框，`MaxLength` 限长 |
+| `string` | `ConfigStringMap` | 文本框，`Multiline = true` 是文本域，`Secret = true` 是密码框，`MaxLength` 限长 |
 | `list` | `ConfigListMap` | 多行文本，一行一项，`MaxCount` 限项数 |
 | `kv` | `ConfigKvMap` | 键值对，可增删行 |
 | `enum` | `ConfigEnumMap` | 下拉框，选项来自 `Options` |

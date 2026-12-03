@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using NLog;
@@ -57,6 +58,11 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
     private DateTime _tokenRetryAt;
 
     private IProxy? _proxy;
+
+    /// <summary>
+    /// 内嵌图片用的素材图缓存，落在实例目录的 media.json
+    /// </summary>
+    private MediaCache? _media;
 
     /// <summary>
     /// 分发句柄，注册阶段拿到
@@ -149,6 +155,7 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
     {
         _configFile = Path.Combine(path, "config.json");
         _quota = new ActiveQuota(path);
+        _media = new MediaCache(path);
         _uuid = uuid;
         Logger = LogManager.GetLogger($"QQBot[{uuid.ToString()[0..8]}]");
         Logger.Info(ProxyLang.GetLang(ProxyLangKey.InstanceInit));
@@ -291,6 +298,7 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
         if (_proxy is null || string.IsNullOrEmpty(_token))
         {
             Logger.Warn(ProxyLang.GetLang(ProxyLangKey.NotReady));
+
             return;
         }
 
@@ -298,12 +306,19 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
         if (message.SenderType is MessageSenderType.Guild or MessageSenderType.GuildUser)
         {
             await SendGuildAsync(message, reply);
+
             return;
         }
 
-        // 一条 QQ 消息只能有一个 msg_type，列表逐条发，每条都要有自己的 msg_seq
+        // 图片和按钮能并成一条 markdown：图片走素材库内嵌，按钮挂同一条消息
         if (reply is ListMessage list)
         {
+            if (QQMessage.CanInlineImage(list) && await TrySendInlineAsync(message, list))
+            {
+                return;
+            }
+
+            // 并成一条失败，或者本来就不能并：一条 QQ 消息只能有一个 msg_type，逐条发，每条都要有自己的 msg_seq
             foreach (var item in list.Messages)
             {
                 if (item is ReplyMessage)
@@ -317,16 +332,155 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
             return;
         }
 
+        await SendOneAsync(message, reply);
+    }
+
+    /// <summary>
+    /// 把图片内嵌进 markdown，和键盘合成一条发；失败返回 false，调用方再拆成两条
+    /// </summary>
+    private async Task<bool> TrySendInlineAsync(ProxyMessage message, ListMessage reply)
+    {
+        try
+        {
+            var image = QQMessage.FindImage(reply);
+
+            if (image is null)
+            {
+                return false;
+            }
+
+            var url = await MediaUrlAsync(image);
+
+            if (string.IsNullOrEmpty(url))
+            {
+                return false;
+            }
+
+            var obj = QQMessage.WithInlineImage(reply, url);
+
+            if (obj is null)
+            {
+                return false;
+            }
+
+            var payload = JsonSerializer.SerializeToNode(obj, QQJsonContext.Default.SendGroupMessageObj)!;
+
+            return await SendOneAsync(message, new RawMessage(QQMessage.SendName, payload));
+        }
+        catch (Exception e)
+        {
+            Logger.Warn(e, ProxyLang.GetLang(ProxyLangKey.SendError, message.Target ?? message.Sender));
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 拿图片的 Markdown 引用：公网地址直接用，本地图先传素材库，按 MD5 记到 media.json
+    /// </summary>
+    private async Task<string?> MediaUrlAsync(BaseMessage image)
+    {
+        switch (image)
+        {
+            case ImageUrlMessage link:
+                return link.Url;
+            case ImageFileMessage file when file.File.StartsWith("http", StringComparison.OrdinalIgnoreCase):
+                return file.File;
+        }
+
+        var bytes = await ReadImageAsync(image);
+
+        if (bytes is null)
+        {
+            return null;
+        }
+
+        var (data, name) = bytes.Value;
+        var md5 = Convert.ToHexString(MD5.HashData(data)).ToLowerInvariant();
+
+        if (_media is not null && _media.TryGet(md5, out var cached))
+        {
+            return cached.Url;
+        }
+
+        var token = _token;
+
+        if (string.IsNullOrEmpty(token))
+        {
+            return null;
+        }
+
+        var uploaded = await QQApi.UploadMarkdownImageAsync(token, data, name);
+
+        // 素材库满了：按平台列表删掉最旧的，再传一次
+        if (uploaded is null && _media is not null && await _media.PruneRemoteAsync(token))
+        {
+            uploaded = await QQApi.UploadMarkdownImageAsync(token, data, name);
+        }
+
+        if (uploaded is null)
+        {
+            return null;
+        }
+
+        if (_media is not null)
+        {
+            _media.Set(new MediaItemObj
+            {
+                Md5 = md5,
+                Url = uploaded.Value.Url,
+                ImageId = uploaded.Value.ImageId,
+                At = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+            });
+
+            await _media.PruneAsync(token);
+        }
+
+        return uploaded.Value.Url;
+    }
+
+    /// <summary>
+    /// 取图片二进制和文件名
+    /// </summary>
+    private static async Task<(byte[] Data, string Name)?> ReadImageAsync(BaseMessage image)
+    {
+        switch (image)
+        {
+            case ImageMessage data:
+                return (data.Image.ToArray(), "image.png");
+            case ImageFileMessage file when File.Exists(file.File):
+                return (await File.ReadAllBytesAsync(file.File), Path.GetFileName(file.File));
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// 发一条消息，返回有没有发出去
+    /// </summary>
+    /// <param name="message">收到的消息，用来取回复目标和被动回复 id</param>
+    /// <param name="reply">要回复的消息</param>
+    private async Task<bool> SendOneAsync(ProxyMessage message, BaseMessage reply)
+    {
+        var proxy = _proxy;
+
+        if (proxy is null)
+        {
+            return false;
+        }
+
         var scene = message.SenderType == MessageSenderType.User ? MessageScene.User : MessageScene.Group;
         var target = string.IsNullOrEmpty(message.Target) ? message.Sender : message.Target;
-        var replyId = message.ReplyId;
-        var state = string.IsNullOrEmpty(replyId) ? null : _replyStates.GetOrAdd(replyId, _ => new ReplyState());
+
+        // 被动回复的凭据：普通消息是 msg_id，进群 / 退群这类事件是 event_id
+        var (replyId, fromEvent) = PassiveTarget(message);
+        var state = replyId is null ? null : _replyStates.GetOrAdd(replyId, _ => new ReplyState());
 
         if (state is { Blocked: true })
         {
             Logger.Debug(ProxyLang.GetLang(ProxyLangKey.SendBlocked, target));
 
-            return;
+            return false;
         }
 
         if (state is not null)
@@ -337,8 +491,9 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
 
         var sequence = NextSeq(replyId);
 
-        // 被动回复有条数上限，平台是 5 条，配置里可以调小
-        var passive = state is not { Active: true } && sequence <= Math.Clamp(_data.PassiveLimit, 1, 50);
+        // 被动回复有条数上限，平台是 5 条，配置里可以调小；没有 msg_id / event_id 就只能主动发
+        var passive = replyId is not null && state is not { Active: true }
+            && sequence <= Math.Clamp(_data.PassiveLimit, 1, 50);
 
         // 主动消息每个群每天有 1000 条上限，超了就别再打接口了
         if (!passive && !CanSendActive(target))
@@ -350,14 +505,15 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
 
             Logger.Warn(ProxyLang.GetLang(ProxyLangKey.ActiveQuota, target, ActiveQuota.Limit));
 
-            return;
+            return false;
         }
 
-        Logger.Debug($"发送 {target} seq={sequence} {(passive ? "被动" : "主动")} {reply.Type}");
+        Logger.Debug($"发送 {target} seq={sequence} {(passive ? (fromEvent ? "被动事件" : "被动") : "主动")} {reply.Type}");
 
         try
         {
-            var result = await _proxy.Send(target, scene, reply, passive ? replyId : null, sequence);
+            var result = await proxy.Send(target, scene, reply,
+                passive && !fromEvent ? replyId : null, sequence, passive && fromEvent ? replyId : null);
 
             if (result.Ok)
             {
@@ -372,7 +528,7 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
                     PublishQuota();
                 }
 
-                return;
+                return true;
             }
 
             // 被动回复失败，且是次数 / 时间用完
@@ -387,7 +543,7 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
                         state.Blocked = true;
                     }
 
-                    return;
+                    return false;
                 }
 
                 if (state is not null)
@@ -405,17 +561,17 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
 
                     Logger.Warn(ProxyLang.GetLang(ProxyLangKey.ActiveQuota, target, ActiveQuota.Limit));
 
-                    return;
+                    return false;
                 }
 
-                var retry = await _proxy.Send(target, scene, reply, null, sequence);
+                var retry = await proxy.Send(target, scene, reply, null, sequence, null);
 
                 if (retry.Ok)
                 {
                     _quota?.Add(target);
                     PublishQuota();
 
-                    return;
+                    return true;
                 }
 
                 if (state is not null)
@@ -425,7 +581,7 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
 
                 Logger.Warn(ProxyLang.GetLang(ProxyLangKey.ActiveFail, target, retry.Code));
 
-                return;
+                return false;
             }
 
             // 主动发送也失败：没权限 / 没配额，后续不再发
@@ -438,10 +594,11 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
 
                 Logger.Warn(ProxyLang.GetLang(ProxyLangKey.ActiveFail, target, result.Code));
 
-                return;
+                return false;
             }
 
-            Logger.Warn(ProxyLang.GetLang(ProxyLangKey.SendFail, target));
+            // 被动回复失败但不是超限，多半是消息 / 事件过期，带上错误码方便排查
+            Logger.Warn($"{ProxyLang.GetLang(ProxyLangKey.SendFail, target)} code={result.Code}");
         }
         catch (NotSupportedException)
         {
@@ -451,6 +608,8 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
         {
             Logger.Error(e, ProxyLang.GetLang(ProxyLangKey.SendError, target));
         }
+
+        return false;
     }
 
     /// <summary>
@@ -556,6 +715,21 @@ public class ProxyInstance : IProxyInstasnce, IPanelView
         }
 
         return options;
+    }
+
+    /// <summary>
+    /// 这条回复能被动回到哪个 id 上：消息用 msg id，事件用 event id
+    /// </summary>
+    /// <param name="message">收到的消息</param>
+    /// <returns>被动回复的 id，以及这个 id 是不是事件 id</returns>
+    internal static (string? Id, bool FromEvent) PassiveTarget(ProxyMessage message)
+    {
+        if (!string.IsNullOrEmpty(message.ReplyId))
+        {
+            return (message.ReplyId, false);
+        }
+
+        return string.IsNullOrEmpty(message.ReplyEventId) ? (null, false) : (message.ReplyEventId, true);
     }
 
     /// <summary>

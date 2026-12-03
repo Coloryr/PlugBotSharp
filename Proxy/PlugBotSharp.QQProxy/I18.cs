@@ -54,6 +54,10 @@ public enum ProxyLangKey
 
     TokenFail,
     TokenError,
+
+    MediaDeleteFail,
+    MediaLoadFail,
+    MediaSaveFail,
 }
 
 public static class ProxyLang
@@ -171,6 +175,13 @@ public static class ProxyLang
                 return "获取凭证失败 {0} {1}";
             case ProxyLangKey.TokenError:
                 return "获取凭证异常";
+
+            case ProxyLangKey.MediaDeleteFail:
+                return "删除素材图片 {0} 失败";
+            case ProxyLangKey.MediaLoadFail:
+                return "读取素材图片记录失败";
+            case ProxyLangKey.MediaSaveFail:
+                return "保存素材图片记录失败";
         }
 
         return "";
@@ -279,6 +290,13 @@ public static class ProxyLang
                 return "Get token failed {0} {1}";
             case ProxyLangKey.TokenError:
                 return "Get token error";
+
+            case ProxyLangKey.MediaDeleteFail:
+                return "Delete media image {0} failed";
+            case ProxyLangKey.MediaLoadFail:
+                return "Read media image record failed";
+            case ProxyLangKey.MediaSaveFail:
+                return "Save media image record failed";
         }
 
         return "";

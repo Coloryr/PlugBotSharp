@@ -19,6 +19,11 @@ public sealed class McPingConfig
     public string DefaultServer { get; set; } = "";
 
     /// <summary>
+    /// 帮助信息，默认是内置文案；支持 {prefix} / {server} / {default}
+    /// </summary>
+    public string Help { get; set; } = DefaultHelp;
+
+    /// <summary>
     /// 单次连接超时（毫秒）
     /// </summary>
     public int TimeoutMs { get; set; } = 5000;
@@ -114,12 +119,41 @@ public sealed class McPingConfig
     public string VersionColor { get; set; } = "#8B795E";
 
     /// <summary>
+    /// 内置帮助信息，占位符会被替换
+    /// </summary>
+    public const string DefaultHelp = """
+        用法：{prefix} <地址>[:端口]
+        例：{prefix} mc.example.com
+        例：{prefix} play.example.com:25566
+        支持 Java 版和基岩版，Java 版会自动查 SRV 记录
+        冒号写中文「：」也认，也可以空格分开写成 {prefix} 地址 端口{default}
+        """;
+
+    /// <summary>
+    /// 算好的帮助文本：占位符换成当前设置
+    /// </summary>
+    public string ResolveHelp()
+    {
+        var prefix = string.IsNullOrWhiteSpace(Head) ? "/mc" : Head.Trim();
+        var server = DefaultServer?.Trim() ?? "";
+        var text = string.IsNullOrWhiteSpace(Help) ? DefaultHelp : Help;
+        var extra = server.Length == 0 ? "" : $"\n只发 {prefix} 时查询默认服务器：{server}";
+
+        return text
+            .Replace("{prefix}", prefix)
+            .Replace("{server}", server)
+            .Replace("{default}", extra)
+            .TrimEnd();
+    }
+
+    /// <summary>
     /// 修掉不合理的值，配置文件被手改坏了也能跑
     /// </summary>
     public void Normalize()
     {
         Head = string.IsNullOrWhiteSpace(Head) ? "/mc" : Head.Trim();
         DefaultServer = DefaultServer?.Trim() ?? "";
+        Help = string.IsNullOrWhiteSpace(Help) ? DefaultHelp : Help.TrimEnd();
         TimeoutMs = Math.Clamp(TimeoutMs, 500, 60_000);
         CooldownSeconds = Math.Clamp(CooldownSeconds, 0, 3600);
         CacheSeconds = Math.Clamp(CacheSeconds, 0, 86_400);

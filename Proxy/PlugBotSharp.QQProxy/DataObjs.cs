@@ -139,6 +139,7 @@ public record ValidationResponseObj
 [JsonSerializable(typeof(ValidationRequestObj))]
 [JsonSerializable(typeof(ValidationResponseObj))]
 [JsonSerializable(typeof(QuotaFileObj))]
+[JsonSerializable(typeof(MediaFileObj))]
 internal partial class JsonContext : JsonSerializerContext
 {
 

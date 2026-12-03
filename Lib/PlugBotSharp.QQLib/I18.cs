@@ -6,6 +6,9 @@ public enum LibLangKey
 {
     ApiError,
     GetInfoError,
+    MediaPrepareFail,
+    MediaUploadFail,
+    MediaCompleteFail,
 }
 
 public static class LibLang
@@ -31,6 +34,12 @@ public static class LibLang
                 return "请求 {0} 失败 {1} {2}";
             case LibLangKey.GetInfoError:
                 return "获取信息 {0} 失败 {1} {2}";
+            case LibLangKey.MediaPrepareFail:
+                return "素材图片 {0} 申请上传失败";
+            case LibLangKey.MediaUploadFail:
+                return "素材图片 {0} 上传失败 {1}";
+            case LibLangKey.MediaCompleteFail:
+                return "素材图片 {0} 确认上传失败";
         }
 
         return "";
@@ -47,6 +56,12 @@ public static class LibLang
                 return "Request {0} failed {1} {2}";
             case LibLangKey.GetInfoError:
                 return "Get info {0} failed {1} {2}";
+            case LibLangKey.MediaPrepareFail:
+                return "Prepare media image {0} failed";
+            case LibLangKey.MediaUploadFail:
+                return "Upload media image {0} failed {1}";
+            case LibLangKey.MediaCompleteFail:
+                return "Complete media image {0} failed";
         }
 
         return "";
