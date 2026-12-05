@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Logging;
@@ -43,6 +44,15 @@ public sealed class ComponentServer
         if (_app is not null)
         {
             return true;
+        }
+
+        // 端口被别的进程占着时，Windows 允许再绑 0.0.0.0，启动看起来成功，
+        // 但 127.0.0.1 的流量会先被占用者接走。这里提前查出来，别让组件静默空转。
+        if (IsPortInUse(_options.Port, out var listener))
+        {
+            ApiHost.Current?.LogError(null, $"组件服务器端口 {_options.Port} 已被占用（{listener!.Address}），无法启动");
+
+            return false;
         }
 
         // 证书先按名字找 Certs 目录，找不到再当路径
@@ -94,6 +104,20 @@ public sealed class ComponentServer
         ApiHost.Current?.LogInfo("组件服务器监听中 " + Url);
 
         return true;
+    }
+
+    /// <summary>
+    /// 端口是否已经被占用
+    /// </summary>
+    /// <param name="port">端口</param>
+    /// <param name="listener">占用该端口的监听地址</param>
+    private static bool IsPortInUse(int port, out IPEndPoint? listener)
+    {
+        listener = IPGlobalProperties.GetIPGlobalProperties()
+            .GetActiveTcpListeners()
+            .FirstOrDefault(x => x.Port == port);
+
+        return listener is not null;
     }
 
     /// <summary>
